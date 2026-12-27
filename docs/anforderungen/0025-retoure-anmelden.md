@@ -3,7 +3,7 @@ status: "erfüllt"
 prioritaet: "Must"
 sprint: "Sprint 3"
 quelle: "Sprint 3, F1"
-adr: "–"
+adr: "ADR-0014"
 ---
 
 # Retoure anmelden und Stand verfolgen
@@ -32,22 +32,20 @@ Retoure ist, damit ich weiß, wann ich mein Geld bekomme.
 
 ### Erwartetes Verhalten
 
-* `POST /api/returns` mit `orderId`, `reason` und `items` (`productId`, `quantity`) → 201, Status `REQUESTED`.
-* `GET /api/returns` (eigene Retouren, seitenweise, Filter `status`), `GET /api/returns/{id}`,
-  `GET /api/orders/{orderId}/returns`.
-* Der erwartete Erstattungsbetrag rechnet mit den Preisen und dem Rabatt der Bestellung (E3).
+* **Gegeben** eine zugestellte Bestellung mit 3 Stück, **wenn** ich 2 davon mit Grund zurückschicke, **dann** ist die Retoure „Angemeldet“ und ich sehe den voraussichtlichen Betrag (`POST /api/returns` → 201).
+* **Gegeben** ich habe 1 von 3 zurückgeschickt, **wenn** ich das Formular wieder öffne, **dann** kann ich noch höchstens 2 wählen.
+* **Gegeben** eine angemeldete Retoure, **wenn** der Shop sie bearbeitet, **dann** sehe ich unter „Retouren“ und in der Bestellung den aktuellen Stand.
+* **Gegeben** ich habe mit Rabattcode bestellt, **wenn** ich einen Teil zurückschicke, **dann** wird der Rabatt anteilig abgezogen (Prozent und fester Betrag).
+* **Gegeben** eine Retoure wurde abgelehnt, **wenn** ich dieselbe Ware noch einmal anmelde, **dann** geht das.
 
 ### Fehlerfälle
 
-* Bestellung nicht geliefert oder älter als 30 Tage → **409**.
-* Mehr zurückschicken als bestellt (minus schon angemeldet) → **409** mit „Von „…“ kannst du höchstens N Stück
-  zurückschicken.“
-* Grund fehlt, keine Position mit Menge > 0 → **400** mit Feldfehler.
-* Fremde Bestellung oder Retoure → **404**. Nicht angemeldet → **401**.
-* Abgelehnte Retouren zählen nicht mit; die Ware kann erneut angemeldet werden.
+* **Gegeben** 1 Stück gekauft, **wenn** ich das Formular mehrmals **gleichzeitig** abschicke, **dann** geht genau eine Retoure durch, alle anderen bekommen 409 (ADR-0014).
+* **Gegeben** die Bestellung ist nicht zugestellt oder die Zustellung ist mehr als 30 Tage her, **wenn** ich etwas zurückschicken will, **dann** gibt es keinen Knopf, und die API antwortet 409.
+* **Gegeben** ich will mehr zurückschicken als möglich, **wenn** ich absende, **dann** 409 „Von „…“ kannst du höchstens N Stück zurückschicken.“
+* **Gegeben** der Grund fehlt oder keine Menge ist gewählt, **wenn** ich absende, **dann** 400 mit Meldung.
+* **Gegeben** die Bestellung oder Retoure gehört jemand anderem, **wenn** ich sie aufrufe, **dann** 404.
 
 ## Tests
 
-`ReturnApiTests` (customerReturnsPartOfADeliveredOrder, onlyDeliveredOrdersCanBeReturned,
-cannotReturnMoreThanWasOrdered, foreignOrdersAndReturnsAreInvisible, missingReasonIsRejected,
-rejectedReturnsDoNotCountAgainstTheQuantity).
+`ReturnApiTests` (Abschnitt „F1“), `ConcurrentReturnTests`, `e2e/tests/admin.spec.ts` (Retoure, gleichzeitige Retouren).

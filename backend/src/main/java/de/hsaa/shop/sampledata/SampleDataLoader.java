@@ -149,7 +149,7 @@ public class SampleDataLoader implements ApplicationRunner {
 		return list;
 	}
 
-	/** Ein paar Produkte im Sale (G1, 0023), damit der Sale-Bereich gleich etwas zeigt. Zeitraum ab heute. */
+	/** Ein paar Produkte im Sale (G1, 0023), damit der Sale-Bereich gleich etwas zeigt. Läuft ab heute bis 23:59 Uhr am letzten Tag. */
 	private static void startSampleSales(List<Product> list) {
 		LocalDate today = ShopTime.today();
 		sale(list, "Whey Protein Vanille", "1 kg", "27.90", today, today.plusDays(14));
@@ -159,11 +159,11 @@ public class SampleDataLoader implements ApplicationRunner {
 	}
 
 	private static void sale(List<Product> list, String name, String size, String salePrice, LocalDate from,
-			LocalDate until) {
+			LocalDate lastDay) {
 		list.stream()
 				.filter(p -> p.getName().equals(name) && size.equals(p.getSize()))
 				.findFirst()
-				.ifPresent(p -> p.startSale(new BigDecimal(salePrice), from, until));
+				.ifPresent(p -> p.startSale(new BigDecimal(salePrice), from.atStartOfDay(), lastDay.atTime(23, 59)));
 	}
 
 	/**
@@ -177,11 +177,12 @@ public class SampleDataLoader implements ApplicationRunner {
 				.forEach(p -> p.setEan("4066447398083"));
 	}
 
-	/** Rabattcodes zum Ausprobieren (G2, 0024): einer gültig, einer begrenzt, einer abgelaufen. */
+	/** Rabattcodes zum Ausprobieren (G2, 0024): Prozent, begrenzt, fester Betrag, abgelaufen. */
 	private void createSampleDiscountCodes() {
 		LocalDate today = ShopTime.today();
 		discountCodes.save(new DiscountCode("HYROX10", 10, today.minusDays(1), today.plusDays(60), null));
 		discountCodes.save(new DiscountCode("WILLKOMMEN15", 15, today.minusDays(1), today.plusDays(30), 100));
+		discountCodes.save(new DiscountCode("FUENFEURO", new BigDecimal("5.00"), today.minusDays(1), today.plusDays(60), null));
 		discountCodes.save(new DiscountCode("SOMMER20", 20, today.minusDays(120), today.minusDays(60), null));
 	}
 

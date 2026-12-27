@@ -121,7 +121,7 @@
   }
 
   @if (editing() !== null) {
-    <form class="address-editor" (ngSubmit)="saveAddress()" novalidate>
+    <form class="address-editor" [formGroup]="addressEditor" (ngSubmit)="saveAddress()" novalidate>
       <h3>{{ editing() === 'neu' ? 'Neue Adresse' : 'Adresse bearbeiten' }}</h3>
       @if (addressError(); as message) {
         <p class="form-error" role="alert">{{ message }}</p>
@@ -178,3 +178,33 @@
     <p class="hint">Du hast die Höchstzahl von 10 Adressen erreicht.</p>
   }
 </section>
+
+@if (!isAdmin()) {
+  <section class="box delete-account" aria-labelledby="delete-title">
+    <h2 id="delete-title">Konto löschen</h2>
+    <p class="hint">
+      Wir löschen deinen Namen, deine E-Mail und deine Adressen. Deine Bestellungen bleiben ohne
+      Konto als Beleg gespeichert. Das geht erst, wenn keine Bestellung und keine Retoure mehr offen
+      ist.
+    </p>
+    @if (deletionError(); as message) {
+      <p class="form-error" role="alert">{{ message }}</p>
+    }
+    <form [formGroup]="deletion" (ngSubmit)="confirmDeletion()" novalidate>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Passwort zur Bestätigung</mat-label>
+        <input
+          matInput
+          type="password"
+          formControlName="currentPassword"
+          autocomplete="current-password"
+          required
+        />
+        <mat-error>Bitte gib dein Passwort ein.</mat-error>
+      </mat-form-field>
+      <button mat-stroked-button type="submit" class="delete" [disabled]="deleting()">
+        {{ deleting() ? 'Wird gelöscht…' : 'Konto löschen' }}
+      </button>
+    </form>
+  </section>
+}

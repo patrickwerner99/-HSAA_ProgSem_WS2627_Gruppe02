@@ -14,16 +14,19 @@ adr: "ADR-0002, ADR-0005"
 
 ## Entscheidung
 
-Alles, was bestimmt, was man sieht, steht in der URL. Kein Zustand nur im Speicher der Seite.
+Filter, Sortierung, Seite und Reiter stehen in der URL. Bewusste Ausnahmen stehen unter „Grenzen“.
 
 | Ansicht | Beispiel-Link |
 | --- | --- |
 | Produktliste mit Suche, Kategorie, Sortierung, Filter | `/?q=whey&kategorie=2&sort=price-desc&verfuegbar=ja` |
+| Sale, gleiche Filter wie die Produktliste | `/sale?sort=saving&art=riegel` |
 | Produkt | `/produkte/5` |
-| Warenkorb | `/warenkorb` |
 | Meine Bestellungen, Seite 2 | `/bestellungen?seite=2` |
 | Eine Bestellung | `/bestellungen/12` |
-| Pflege-Reiter | `/pflege/produkte`, `/pflege/kategorien`, `/pflege/bestellungen?status=RECEIVED` |
+| Meine Retouren, Seite 2 | `/retouren?seite=2` |
+| Mein Konto | `/konto` |
+| Pflege-Reiter | `/pflege/produkte`, `/pflege/kategorien`, `/pflege/rabattcodes` |
+| Pflege mit Filter | `/pflege/bestellungen?status=RECEIVED&seite=2`, `/pflege/retouren?status=RECEIVED`, `/pflege/retouren?status=alle` |
 
 ## User Story
 
@@ -31,16 +34,21 @@ Als **Nutzer** möchte ich eine Ansicht als Lesezeichen speichern oder verschick
 
 ## Akzeptanzkriterien
 
-* Jeder Link aus der Tabelle zeigt nach dem Öffnen in einem neuen Tab dieselbe Ansicht.
-* Zurück/Vor im Browser funktioniert zwischen Ansichten.
-* Braucht eine Ansicht eine Anmeldung, kommt man zuerst zur Anmeldung und danach auf genau diesen Link (`?zurueck=...`).
-* Ungültige Werte in der URL (`sort=quatsch`, `seite=-3`, `status=FOO` in der Pflege) führen zur Standardansicht, nicht zu einer Fehlerseite.
+* **Gegeben** ein Link aus der Tabelle, **wenn** ich ihn in einem neuen Tab öffne, **dann** sind Filter, Sortierung, Seite und Reiter genauso eingestellt.
+* **Gegeben** ich habe in der Pflege Retouren nach „Zu erstatten“ gefiltert, **wenn** ich die Seite neu lade, **dann** ist der Filter noch gesetzt.
+* **Gegeben** ich wechsle zwischen Ansichten, **wenn** ich im Browser „Zurück“ klicke, **dann** komme ich zur vorherigen Ansicht.
+* **Gegeben** ich bin nicht angemeldet, **wenn** ich `/pflege/bestellungen?status=CANCELLED` öffne und mich anmelde, **dann** lande ich genau auf diesem Link.
+
+### Fehlerfälle
+
+* **Gegeben** ein ungültiger Wert in der URL (`sort=quatsch`, `seite=-3`, `status=FOO`), **wenn** ich den Link öffne, **dann** sehe ich die Standardansicht, keine Fehlerseite.
 
 ## Grenzen
 
-* Der **Inhalt** des Warenkorbs liegt im Browser (ADR-0005). Der Link `/warenkorb` öffnet auf einem anderen Gerät den dort gespeicherten Warenkorb.
+* **Der Warenkorb ist kein teilbarer Link.** Sein Inhalt liegt im Browser (ADR-0005), `/warenkorb` zeigt auf einem anderen Gerät also einen anderen Inhalt. Das ist eine bewusste Einschränkung von C2.
+* Persönliche Seiten (`/bestellungen`, `/retouren`, `/konto`) zeigen jedem nur die eigenen Daten.
 * Beim endlosen Scrollen steht nicht in der URL, wie weit gescrollt wurde. Der Link zeigt die Liste von oben, mit gleichem Filter und gleicher Sortierung (ADR-0002).
 
 ## Tests
 
-`product-list.spec.ts` („übernimmt Sortierung und Nur verfügbare aus der URL“), `auth.spec.ts` (Rücksprung-Link).
+`product-list.spec.ts` („übernimmt Sortierung und Nur verfügbare aus der URL“), `auth.spec.ts` (Rücksprung-Link), `e2e/tests/admin.spec.ts` („Links auf gefilterte Pflege-Ansichten“).

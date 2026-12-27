@@ -1,11 +1,12 @@
 package de.hsaa.shop.order;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -101,18 +102,18 @@ public class OrderService {
 
 		// Rabattcode vor dem Abziehen des Bestands prüfen: ist er ungültig, ändert sich gar nichts (G2).
 		DiscountCode code = request.discountCode() == null || request.discountCode().isBlank() ? null
-				: discounts.redeem(request.discountCode());
+				: discounts.redeem(request.discountCode(), customer);
 
-		LocalDate today = ShopTime.today();
+		LocalDateTime now = ShopTime.now();
 		ShopOrder order = new ShopOrder(customer, address);
 		wanted.forEach((productId, quantity) -> {
 			Product product = found.get(productId);
 			product.setStock(product.getStock() - quantity);
-			// Preis, den Kunden heute zahlen: im Sale der Sale-Preis (G1). Er wird in die Position kopiert (E3).
-			order.addLine(new OrderLine(product.getId(), lineName(product), product.currentPrice(today), quantity));
+			// Preis, den Kunden jetzt zahlen: im Sale der Sale-Preis (G1). Er wird in die Position kopiert (E3).
+			order.addLine(new OrderLine(product.getId(), lineName(product), product.currentPrice(now), quantity));
 		});
 		if (code != null) {
-			order.applyDiscount(code.getCode(), code.getPercent());
+			order.applyDiscount(code.getCode(), code.getPercent(), code.discountFor(order.getTotal()));
 		}
 		return toResponse(orders.save(order), customer);
 	}
@@ -161,16 +162,18 @@ public class OrderService {
 	@Transactional(readOnly = true)
 	public OrderResponse get(Long id) {
 		AppUser viewer = currentUser.require();
-		return toResponse(loadVisible(id, viewer), viewer);
+		return toResponse(visible(orders.findById(id), viewer), viewer);
 	}
 
 	/**
 	 * Status ändern. Admins: jeder erlaubte Übergang. Kunden: nur eigene Bestellung stornieren,
 	 * solange sie noch nicht in Bearbeitung ist. Beim Stornieren kommt der Bestand zurück.
+	 * Die Bestellung ist dabei gesperrt: Zwei gleichzeitige Stornos würden den Bestand sonst doppelt
+	 * zurücklegen (ADR-0014).
 	 */
 	public OrderResponse changeStatus(Long id, OrderStatus target) {
 		AppUser viewer = currentUser.require();
-		ShopOrder order = loadVisible(id, viewer);
+		ShopOrder order = visible(orders.findByIdForUpdate(id), viewer);
 		OrderStatus current = order.getStatus();
 
 		if (viewer.getRole() != Role.ADMIN) {
@@ -192,6 +195,9 @@ public class OrderService {
 
 		if (target == OrderStatus.CANCELLED) {
 			restoreStock(order);
+			if (order.getDiscountCode() != null) {
+				discounts.giveBack(order.getDiscountCode());
+			}
 		}
 		order.setStatus(target);
 		return toResponse(order, viewer);
@@ -207,9 +213,8 @@ public class OrderService {
 	}
 
 	/** Fremde Bestellungen sehen für Kunden aus wie nicht vorhanden (404), damit nichts verraten wird. */
-	private ShopOrder loadVisible(Long id, AppUser viewer) {
-		ShopOrder order = orders.findById(id)
-				.orElseThrow(() -> new NotFoundException("Diese Bestellung gibt es nicht."));
+	private static ShopOrder visible(Optional<ShopOrder> found, AppUser viewer) {
+		ShopOrder order = found.orElseThrow(() -> new NotFoundException("Diese Bestellung gibt es nicht."));
 		if (viewer.getRole() != Role.ADMIN && !order.getCustomer().getId().equals(viewer.getId())) {
 			throw new NotFoundException("Diese Bestellung gibt es nicht.");
 		}

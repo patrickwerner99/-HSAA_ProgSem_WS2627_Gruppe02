@@ -42,6 +42,12 @@ public final class AccountDtos {
 			String newPassword) {
 	}
 
+	/** Konto löschen (0028): das Passwort zur Bestätigung, damit es nicht aus Versehen passiert. */
+	public record AccountDeleteRequest(
+			@NotBlank(message = "Bitte gib zur Bestätigung dein Passwort ein.")
+			String currentPassword) {
+	}
+
 	/** Adresse anlegen oder ändern (E2). Gleiche Regeln wie die Lieferadresse beim Bestellen. */
 	@JsonIgnoreProperties(ignoreUnknown = true)
 	public record AddressRequest(

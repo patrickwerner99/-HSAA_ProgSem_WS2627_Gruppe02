@@ -1,5 +1,7 @@
 package de.hsaa.shop.product;
 
+import java.time.LocalDateTime;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -47,7 +49,7 @@ public class ProductService {
 		Pageable pageable = PageRequest.of(safePage, safeSize, toSort(sort));
 
 		Page<Product> result = products.search(text, categoryId, ProductForm.fromParam(form), inStockOnly, saleOnly,
-				ShopTime.today(), pageable);
+				ShopTime.now(), pageable);
 		return PageResponse.of(result, ProductResponse::from);
 	}
 
@@ -56,7 +58,7 @@ public class ProductService {
 			return Sort.by("name").ascending().and(Sort.by("id"));
 		}
 		return switch (sort) {
-			// Sortiert nach dem Preis, den Kunden heute zahlen (im Sale der Sale-Preis, G1).
+			// Sortiert nach dem Preis, den Kunden jetzt zahlen (im Sale der Sale-Preis, G1).
 			case "price-asc" -> JpaSort.unsafe(Sort.Direction.ASC, ProductRepository.CURRENT_PRICE)
 					.and(Sort.by("name")).and(Sort.by("id"));
 			case "price-desc" -> JpaSort.unsafe(Sort.Direction.DESC, ProductRepository.CURRENT_PRICE)
@@ -156,11 +158,12 @@ public class ProductService {
 			throw new InvalidFieldException("salePrice",
 					"Der Sale-Preis muss unter dem normalen Preis (" + product.getPrice() + " €) liegen.");
 		}
-		if (request.until().isBefore(request.from())) {
-			throw new InvalidFieldException("until", "Das Ende darf nicht vor dem Beginn liegen.");
+		LocalDateTime now = ShopTime.now();
+		if (!request.until().isAfter(request.from())) {
+			throw new InvalidFieldException("until", "Das Ende muss nach dem Beginn liegen.");
 		}
-		if (request.until().isBefore(ShopTime.today())) {
-			throw new InvalidFieldException("until", "Das Ende darf nicht in der Vergangenheit liegen.");
+		if (!request.until().isAfter(now)) {
+			throw new InvalidFieldException("until", "Das Ende muss in der Zukunft liegen.");
 		}
 		product.startSale(request.salePrice(), request.from(), request.until());
 		return ProductResponse.from(product);

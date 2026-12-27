@@ -1,7 +1,6 @@
 package de.hsaa.shop.order;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -61,6 +60,7 @@ public class ShopOrder {
 	@Column(length = 20)
 	private String discountCode;
 
+	/** Prozent des Codes, oder null bei einem Code mit festem Betrag. */
 	private Integer discountPercent;
 
 	/** So viel Euro hat der Code gespart; {@link #total} ist schon abzüglich dieses Betrags. */
@@ -93,14 +93,13 @@ public class ShopOrder {
 
 	/**
 	 * Rabatt auf die ganze Bestellung (G2). Erst aufrufen, wenn alle Positionen drin sind.
-	 * Gerundet wird kaufmännisch auf Cent.
+	 * Der Betrag kommt aus {@code DiscountCode.discountFor}.
 	 */
-	public void applyDiscount(String code, int percent) {
+	public void applyDiscount(String code, Integer percent, BigDecimal amount) {
 		this.discountCode = code;
 		this.discountPercent = percent;
-		this.discountAmount = total.multiply(BigDecimal.valueOf(percent))
-				.divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-		this.total = total.subtract(discountAmount);
+		this.discountAmount = amount;
+		this.total = total.subtract(amount);
 	}
 
 	/** Summe der Positionen vor Rabatt. */

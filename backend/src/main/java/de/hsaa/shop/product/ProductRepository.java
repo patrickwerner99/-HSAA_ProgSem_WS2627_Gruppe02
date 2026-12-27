@@ -1,9 +1,8 @@
 package de.hsaa.shop.product;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -27,19 +26,19 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 			  and (:categoryId is null or p.category.id = :categoryId)
 			  and (:form is null or p.form = :form)
 			  and (:inStockOnly = false or p.stock > 0)
-			  and (:saleOnly = false or (p.salePrice is not null and p.saleFrom <= :today
-			       and (p.saleUntil is null or p.saleUntil >= :today)))
+			  and (:saleOnly = false or (p.salePrice is not null and p.saleFrom <= :now
+			       and (p.saleUntil is null or p.saleUntil > :now)))
 			""")
 	Page<Product> search(@Param("q") String q, @Param("categoryId") Long categoryId,
 			@Param("form") ProductForm form, @Param("inStockOnly") boolean inStockOnly,
-			@Param("saleOnly") boolean saleOnly, @Param("today") LocalDate today, Pageable pageable);
+			@Param("saleOnly") boolean saleOnly, @Param("now") LocalDateTime now, Pageable pageable);
 
 	/**
-	 * Sortierausdruck "Preis, den Kunden heute zahlen" (im Sale der Sale-Preis). Nutzt den Parameter
-	 * {@code :today} aus {@link #search}, damit die Sortierung zum angezeigten Preis passt (G1).
+	 * Sortierausdruck "Preis, den Kunden jetzt zahlen" (im Sale der Sale-Preis). Nutzt den Parameter
+	 * {@code :now} aus {@link #search}, damit die Sortierung zum angezeigten Preis passt (G1).
 	 */
-	String CURRENT_PRICE = "(case when p.salePrice is not null and p.saleFrom <= :today"
-			+ " and (p.saleUntil is null or p.saleUntil >= :today) then p.salePrice else p.price end)";
+	String CURRENT_PRICE = "(case when p.salePrice is not null and p.saleFrom <= :now"
+			+ " and (p.saleUntil is null or p.saleUntil > :now) then p.salePrice else p.price end)";
 
 	long countByCategoryId(Long categoryId);
 
@@ -52,8 +51,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 	@Query("select p from Product p where p.id in :ids")
 	List<Product> findAllByIdForUpdate(@Param("ids") Collection<Long> ids);
 
-	/** Retourenware zu einem Produkt (F2): gleicher Name und gleiche Größe, als Rückläufer markiert. */
-	Optional<Product> findFirstByReturnedGoodsTrueAndNameAndSize(String name, String size);
-
-	Optional<Product> findFirstByReturnedGoodsTrueAndNameAndSizeIsNull(String name);
+	/**
+	 * IDs der Retourenware mit diesem Namen, alle Größen (F2). Nur die IDs, damit die Produkte danach mit
+	 * {@link #findAllByIdForUpdate} frisch und gesperrt geladen werden.
+	 */
+	@Query("select p.id from Product p where p.returnedGoods = true and p.name = :name")
+	List<Long> findReturnedGoodsIds(@Param("name") String name);
 }

@@ -1,6 +1,7 @@
 package de.hsaa.shop.account;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -83,5 +84,15 @@ public class AppUser {
 
 	void setPasswordHash(String passwordHash) {
 		this.passwordHash = passwordHash;
+	}
+
+	/**
+	 * Konto löschen (0028, ADR-0013): Alle persönlichen Daten werden überschrieben, die Zeile bleibt, weil
+	 * alte Bestellungen auf sie verweisen. "-" ist kein BCrypt-Hash, damit passt nie wieder ein Passwort.
+	 */
+	void anonymize() {
+		this.email = "geloescht-" + UUID.randomUUID() + "@example.invalid";
+		this.name = "Gelöschtes Konto";
+		this.passwordHash = "-";
 	}
 }

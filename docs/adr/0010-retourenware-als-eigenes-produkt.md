@@ -6,6 +6,8 @@ decision-makers: "Gruppe 02"
 
 # Originalverschlossene Retourenware als eigenes, reduziertes Produkt
 
+> Ergänzt durch [ADR-0014](0014-bestellung-bei-retoure-und-status-sperren.md): Die Ware kommt erst bei `REFUNDED` in den Verkauf.
+
 ## Kontext und Problembeschreibung
 
 F2 verlangt, dass unbenutzt zurückgeschickte Ware (bei uns: originalverschlossen, weil es Lebensmittel sind) **als reduzierte Ware** wieder verkauft wird. Wie bilden wir das im

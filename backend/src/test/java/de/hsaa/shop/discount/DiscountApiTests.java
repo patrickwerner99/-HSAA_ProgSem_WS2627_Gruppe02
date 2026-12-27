@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -94,7 +95,7 @@ class DiscountApiTests {
 			.andExpect(jsonPath("$.usableToday").value(true));
 		mvc.perform(get("/api/discount-codes").with(admin()))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$", hasSize(4)));
+			.andExpect(jsonPath("$", hasSize(5)));
 	}
 
 	@Test
@@ -196,5 +197,85 @@ class DiscountApiTests {
 		mvc.perform(delete("/api/discount-codes/" + id).with(admin())).andExpect(status().isConflict());
 		long unused = codes.findByCode("SOMMER20").orElseThrow().getId();
 		mvc.perform(delete("/api/discount-codes/" + unused).with(admin())).andExpect(status().isNoContent());
+	}
+
+	// ---- fester Betrag ----
+
+	@Test
+	void adminCreatesACodeWithAFixedAmount() throws Exception {
+		LocalDate today = ShopTime.today();
+		mvc.perform(post("/api/discount-codes").with(admin())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{ \"code\": \"ZEHNER\", \"amount\": 10.00, \"validFrom\": \"%s\", \"validUntil\": \"%s\" }"
+							.formatted(today, today)))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.amount").value(10.0))
+			.andExpect(jsonPath("$.percent").doesNotExist());
+	}
+
+	@Test
+	void codeNeedsExactlyOneKindOfDiscount() throws Exception {
+		LocalDate today = ShopTime.today();
+		String period = "\"validFrom\": \"%s\", \"validUntil\": \"%s\" }".formatted(today, today);
+		mvc.perform(post("/api/discount-codes").with(admin()).contentType(MediaType.APPLICATION_JSON)
+					.content("{ \"code\": \"NICHTS\", " + period))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[0].field").value("percent"));
+		mvc.perform(post("/api/discount-codes").with(admin()).contentType(MediaType.APPLICATION_JSON)
+					.content("{ \"code\": \"BEIDES\", \"percent\": 10, \"amount\": 5, " + period))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[0].field").value("amount"));
+	}
+
+	@Test
+	void fixedAmountIsSubtractedFromTheOrder() throws Exception {
+		mvc.perform(post("/api/orders").with(lena())
+					.contentType(MediaType.APPLICATION_JSON).content(order("FUENFEURO")))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.discountAmount").value(5.0))
+			.andExpect(jsonPath("$.discountPercent").doesNotExist())
+			.andExpect(jsonPath("$.total").value(44.8));
+	}
+
+	@Test
+	void fixedAmountNeverMakesTheTotalNegative() {
+		LocalDate today = ShopTime.today();
+		DiscountCode code = new DiscountCode("GROSS", new BigDecimal("50.00"), today, today, null);
+		assertEquals(new BigDecimal("1.99"), code.discountFor(new BigDecimal("1.99")));
+	}
+
+	// ---- ein Code je Kunde ----
+
+	@Test
+	void eachCustomerCanUseACodeOnlyOnce() throws Exception {
+		mvc.perform(post("/api/orders").with(lena())
+					.contentType(MediaType.APPLICATION_JSON).content(order("HYROX10")))
+			.andExpect(status().isCreated());
+		mvc.perform(get("/api/discount-codes/HYROX10").with(lena()))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.detail").value("Du hast diesen Rabattcode schon eingelöst."));
+		mvc.perform(post("/api/orders").with(lena())
+					.contentType(MediaType.APPLICATION_JSON).content(order("HYROX10")))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[0].message").value("Du hast diesen Rabattcode schon eingelöst."));
+
+		// Andere Kunden sind davon nicht betroffen.
+		users.save(new AppUser("markus@example.de", "Markus", passwordEncoder.encode("geheim1234"), Role.CUSTOMER));
+		mvc.perform(get("/api/discount-codes/HYROX10").with(user("markus@example.de").roles("CUSTOMER")))
+			.andExpect(status().isOk());
+	}
+
+	@Test
+	void cancellingTheOrderGivesTheCodeBack() throws Exception {
+		String body = mvc.perform(post("/api/orders").with(lena())
+					.contentType(MediaType.APPLICATION_JSON).content(order("HYROX10")))
+			.andReturn().getResponse().getContentAsString();
+		String afterId = body.substring(body.indexOf("\"id\":") + 5);
+		String id = afterId.substring(0, afterId.indexOf(',')).trim();
+		mvc.perform(patch("/api/orders/" + id).with(lena())
+					.contentType(MediaType.APPLICATION_JSON).content("{ \"status\": \"CANCELLED\" }"))
+			.andExpect(status().isOk());
+		assertEquals(0, codes.findByCode("HYROX10").orElseThrow().getTimesUsed());
+		mvc.perform(get("/api/discount-codes/HYROX10").with(lena())).andExpect(status().isOk());
 	}
 }

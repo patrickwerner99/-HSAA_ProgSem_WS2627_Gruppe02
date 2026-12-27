@@ -226,4 +226,28 @@ class NutritionApiTests {
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors[0].field").value("ean"));
 	}
+
+	/** Auch "unbekannt" wird 24 Stunden gemerkt und danach neu gefragt (ADR-0015). */
+	@Test
+	void unknownBarcodeIsCachedAndAskedAgainAfterADay() throws Exception {
+		Product product = withoutEan();
+		product.setEan("4000000000000");
+		String url = "/api/products/" + product.getId() + "/nutrition";
+		mvc.perform(get(url)).andExpect(status().isNotFound());
+		mvc.perform(get(url)).andExpect(status().isNotFound());
+		org.junit.jupiter.api.Assertions.assertEquals(1, calls.get());
+		nutritionService.expireCacheForTests();
+		mvc.perform(get(url)).andExpect(status().isNotFound());
+		org.junit.jupiter.api.Assertions.assertEquals(2, calls.get());
+	}
+
+	/** Nach einem Fehler fragen wir kurz nicht mehr, sonst wartet jeder Kunde wieder auf den Timeout. */
+	@Test
+	void afterAnErrorTheApiIsNotAskedAgainImmediately() throws Exception {
+		mode = Mode.DOWN;
+		String url = "/api/products/" + withEan().getId() + "/nutrition";
+		mvc.perform(get(url)).andExpect(status().isServiceUnavailable());
+		mvc.perform(get(url)).andExpect(status().isServiceUnavailable());
+		org.junit.jupiter.api.Assertions.assertEquals(1, calls.get());
+	}
 }

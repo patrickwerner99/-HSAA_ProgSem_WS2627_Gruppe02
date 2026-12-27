@@ -57,6 +57,11 @@ browser ──▶ nginx :80 ──▶ index.html + hashed JS/CSS + /images/*.svg
 - **Order status:** RECEIVED → PROCESSING → SHIPPED → DELIVERED, CANCELLED from RECEIVED/PROCESSING
   (restores stock). Transitions live only in `OrderStatus.next()`; the API returns
   `allowedNextStatuses` per viewer and the UI just renders them. Customers may only cancel while RECEIVED.
+- **Forms:** every `<form (ngSubmit)>` needs `[formGroup]`. Without it the browser submits the form itself and
+  reloads the page. Tests must click the button, never call the component method directly.
+- **Locks (ADR-0006, ADR-0014):** stock, discount code, order (return/status) and return (refund) are loaded with
+  `...ForUpdate`. Isolation is READ COMMITTED, otherwise a waiting transaction reads old data.
+- **Discount codes:** `percent` or `amount`, never both; one use per customer; cancelling gives the use back.
 - **URLs = state (C2):** every view's filters are query params (`q`, `kategorie`, `sort`,
   `verfuegbar`, `status`, `seite`); admin tabs are `/pflege/:reiter`. Invalid values fall back to defaults.
 - Every endpoint must appear in `http/api.http` with a success and an error case (N2).
@@ -83,7 +88,7 @@ browser ──▶ nginx :80 ──▶ index.html + hashed JS/CSS + /images/*.svg
   parsing and the stock labels from `shared/format.ts`.
 - German locale is registered in `app.config.ts`; use the `currency` pipe for prices.
 - Formatting: Prettier (`frontend/.prettierrc`). Run `npx prettier --write src` in `frontend/`.
-- Tests use Vitest through `ng test` (jsdom, no browser needed).
+- Tests use Vitest through `ng test` (jsdom, no browser needed). `e2e/` holds Playwright tests against the running shop.
 
 **Docker**
 

@@ -51,8 +51,8 @@ Kunden-Konten legt man im Shop selbst an („Anmelden“ → „Jetzt registrier
 | Mein Konto (Daten, Passwort, Adressen) | <http://localhost/konto> |
 | Pflege (nur Admin) | <http://localhost/pflege/produkte>, `/pflege/kategorien`, `/pflege/bestellungen`, `/pflege/retouren`, `/pflege/rabattcodes` |
 
-Rabattcodes zum Ausprobieren: `HYROX10` (10 %), `WILLKOMMEN15` (15 %, max. 100×), `SOMMER20` (abgelaufen, für die
-Fehlermeldung). Nährwerte aus Open Food Facts zeigt z. B. „Whey Protein Schoko“.
+Rabattcodes zum Ausprobieren: `HYROX10` (10 %), `FUENFEURO` (5 € fest), `WILLKOMMEN15` (15 %, max. 100×), `SOMMER20`
+(abgelaufen, für die Fehlermeldung). Jeder Kunde kann einen Code einmal einlösen. Nährwerte aus Open Food Facts zeigt z. B. „Whey Protein Schoko“.
 
 > **Schon einmal gestartet?** Neue Beispieldaten (Sortiment, Sale, Rabattcodes, Barcodes) kommen nur in eine leere
 > Datenbank. Einmal `docker compose down -v` und dann `docker compose up -d --build` ausführen. Achtung: Das löscht
@@ -75,6 +75,7 @@ docker compose down -v     # stoppen UND alles löschen → beim nächsten Start
 | [0020](docs/anforderungen/0020-realistisches-sortiment.md) | Realistisches Sortiment | Review 2 | `SampleDataLoader.java` |
 | [0021](docs/anforderungen/0021-kontodaten-aendern.md) | Eigene Kontodaten ändern | E1 | `account/AccountController.java`, `pages/account/account-settings.ts` |
 | [0022](docs/anforderungen/0022-mehrere-adressen.md) | Mehrere Adressen, Kopie in der Bestellung | E2, E3 | `account/SavedAddress.java`, `OrderService#place`, `pages/cart/` |
+| [0028](docs/anforderungen/0028-konto-loeschen.md) | Konto löschen | E1 | `AccountSettingsService#deleteAccount`, `AppUser#anonymize` |
 | [0023](docs/anforderungen/0023-sale.md) | Sale mit Zeitraum und Ersparnis | G1 | `Product#currentPrice`, `ProductService#startSale`, Route `/sale` |
 | [0024](docs/anforderungen/0024-rabattcodes.md) | Rabattcodes | G2 | `discount/`, `pages/admin/discount-codes-tab.ts` |
 | [0025](docs/anforderungen/0025-retoure-anmelden.md) | Retoure anmelden, Stand sehen | F1 | `returns/`, `pages/orders/order-detail`, `my-returns.ts` |
@@ -86,6 +87,10 @@ Neue ADRs: [0009](docs/adr/0009-lieferadresse-in-der-bestellung-speichern.md) Ad
 [0010](docs/adr/0010-retourenware-als-eigenes-produkt.md) Retourenware als eigenes Produkt,
 [0011](docs/adr/0011-open-food-facts-als-externe-api.md) Wahl der externen API,
 [0012](docs/adr/0012-externe-api-serverseitig-mit-timeout-und-cache.md) Anbindung mit Timeout, Cache und Ersatzanzeige.
+
+Nach Review 3: [0013](docs/adr/0013-konto-loeschen-durch-anonymisieren.md) Konto löschen,
+[0014](docs/adr/0014-bestellung-bei-retoure-und-status-sperren.md) Sperre bei Retouren,
+[0015](docs/adr/0015-limits-und-cache-der-externen-api.md) Limits der externen API.
 
 ## Sprint 2: Einkaufen
 
@@ -114,7 +119,8 @@ Neue ADRs: [0009](docs/adr/0009-lieferadresse-in-der-bestellung-speichern.md) Ad
 | [0005](docs/anforderungen/0005-fehlermeldungen.md) | Sinnvolle Fehlermeldungen | `GlobalExceptionHandler.java`, `frontend/src/app/shared/errors.ts` |
 
 Architekturentscheidungen: [docs/adr/](docs/adr/README.md).
-Erklärung des Codes fürs Review: [Sprint 1](docs/sprint-1-spickzettel.md), [Sprint 2](docs/sprint-2-spickzettel.md).
+Erklärung des Codes fürs Review: [Sprint 1](docs/sprint-1-spickzettel.md), [Sprint 2](docs/sprint-2-spickzettel.md),
+[Sprint 3](docs/sprint-3-spickzettel.md).
 
 ## Wie eine Anfrage läuft
 
@@ -141,7 +147,7 @@ Alle Endpunkte mit Erfolgs- und Fehlerfall zum Ausprobieren: [`http/api.http`](h
 | GET | `/api/products?q=&categoryId=&form=&sale=&sort=&inStock=&page=0&size=12` | alle | Produkte suchen, filtern (auch nach Produktart `form`: `PULVER`, `RIEGEL`, `GETRAENK`, `KAPSELN`, `GEL`, und `sale=true`), sortieren (`name`, `price-asc`, `price-desc`, `newest`, `saving`) · 200, 400 |
 | GET | `/api/products/{id}` | alle | Produkt inkl. `stock`, `stockStatus`, `imageUrl`, `size`, `form`, `ean`, `price` (heute), `regularPrice`, `onSale`, `savingPercent` · 200, 404 |
 | GET | `/api/products/{id}/nutrition` | alle | Nährwerte aus Open Food Facts · 200, 404 (kein Barcode), 503 (API nicht erreichbar) |
-| PUT / DELETE | `/api/products/{id}/sale` | Admin | Sale `{ "salePrice", "from", "until" }` setzen / beenden · 200, 400, 404 |
+| PUT / DELETE | `/api/products/{id}/sale` | Admin | Sale `{ "salePrice", "from": "2026-12-01T18:00", "until" }` setzen / beenden · 200, 400, 404 |
 | POST | `/api/products` | Admin | anlegen · 201 + Location, 400, 401, 403 |
 | PUT | `/api/products/{id}` | Admin | ganz ändern · 200, 400, 404 |
 | PATCH | `/api/products/{id}` | Admin | einzelne Felder, z. B. `{ "stock": 10 }` · 200, 400, 404 |
@@ -160,15 +166,16 @@ Alle Endpunkte mit Erfolgs- und Fehlerfall zum Ausprobieren: [`http/api.http`](h
 | GET | `/api/orders/{id}` | angemeldet | eine Bestellung · 200, 404 |
 | PATCH | `/api/orders/{id}` | angemeldet | Status `{ "status": "PROCESSING" }`; Kunde nur Storno · 200, 400, 403, 409 |
 | GET / PATCH | `/api/account` | angemeldet | eigene Daten lesen / Name, E-Mail ändern (E-Mail nur mit `currentPassword`) · 200, 400, 401, 409 |
+| DELETE | `/api/account` | angemeldet | Konto löschen `{ "currentPassword" }` · 204, 400, 403 (Admin), 409 (noch etwas offen) |
 | PUT | `/api/account/password` | angemeldet | Passwort ändern · 204, 400 |
 | GET / POST | `/api/account/addresses` | angemeldet | gespeicherte Adressen (max. 10) · 200 / 201, 400, 409 |
 | PUT / DELETE | `/api/account/addresses/{id}` | angemeldet | ändern (auch Standard) / löschen · 200 / 204, 400, 404 |
-| GET / POST | `/api/discount-codes` | Admin | Rabattcodes · 200 / 201, 400, 409 |
+| GET / POST | `/api/discount-codes` | Admin | Rabattcodes, entweder `percent` oder `amount` · 200 / 201, 400, 409 |
 | PATCH / DELETE | `/api/discount-codes/{id}` | Admin | abschalten, verlängern / löschen (nur unbenutzt) · 200 / 204, 404, 409 |
-| GET | `/api/discount-codes/{code}` | angemeldet | gilt der Code heute? · 200, 404, 409 |
+| GET | `/api/discount-codes/{code}` | angemeldet | gilt der Code heute für mich? · 200, 404, 409 |
 | POST | `/api/returns` | angemeldet | Retoure `{ "orderId", "reason", "items": [{ "productId", "quantity" }] }` · 201, 400, 404, 409 |
 | GET | `/api/returns?status=&page=&size=`, `/api/returns/{id}` | angemeldet | Kunde: eigene, Admin: alle · 200, 404 |
-| GET | `/api/orders/{orderId}/returns` | angemeldet | Retouren einer Bestellung · 200 |
+| GET | `/api/orders/{orderId}/returns` | angemeldet | Retouren einer Bestellung · 200, 404 |
 | PATCH | `/api/returns/{id}` | Admin | Status, bei `RECEIVED` mit `conditions` (`UNUSED`/`USED`) · 200, 400, 403, 404, 409 |
 | GET | `/api/health` | alle | Healthcheck für Docker |
 
@@ -189,15 +196,27 @@ cd backend  && ./mvnw test                      # JUnit + MockMvc gegen H2, brau
 cd frontend && npm install && npx ng test       # Vitest
 ```
 
+**Browser-Tests (E2E)** klicken im laufenden Shop wie ein Nutzer. Vor jeder Abgabe ausführen, erst dann eine Story auf
+„erfüllt“ setzen:
+
+```bash
+docker compose up -d --build
+cd e2e && npm install && npx playwright install chromium    # einmalig
+npx playwright test                                         # Kunden-Tests
+```
+
+Für die Admin-Tests vorher das Admin-Passwort setzen: `set ADMIN_PASSWORD=...` (Windows, Eingabeaufforderung),
+`$env:ADMIN_PASSWORD="..."` (PowerShell) oder `export ADMIN_PASSWORD=...` (macOS / Linux).
+
 | Bereich | Backend | Frontend |
 | --- | --- | --- |
 | Konto, Rechte (A1, A2) | `AuthApiTests`, `AccessRulesTests` | `auth.spec.ts` |
 | Bestellen, Bestand, Preise, Status (B1–B4) | `OrderApiTests` | `cart.spec.ts`, `cart.service.spec.ts` |
 | Suchen, Filtern, Sortieren (C1, C2) | `ProductApiTests` | `product-list.spec.ts` |
 | Bilder (D1–D3) | `ImageApiTests` | `product-list.spec.ts` (Platzhalter) |
-| Konto, Adressen (E1–E3) | `AccountApiTests` | `cart.spec.ts` |
-| Sale, Rabattcodes (G1, G2) | `SaleApiTests`, `DiscountApiTests` | `cart.spec.ts`, `product-list.spec.ts` |
-| Retouren (F1, F2) | `ReturnApiTests` | – |
+| Konto, Adressen (E1–E3) | `AccountApiTests` | `account-settings.spec.ts`, `cart.spec.ts`, E2E |
+| Sale, Rabattcodes (G1, G2) | `SaleApiTests`, `DiscountApiTests` | `cart.spec.ts`, `product-form-dialog.spec.ts`, `product-list.spec.ts`, E2E |
+| Retouren (F1, F2) | `ReturnApiTests`, `ConcurrentReturnTests` | E2E |
 | Externe API (H1, H2) | `NutritionApiTests` (eigener Test-Server statt Open Food Facts) | `product-detail.spec.ts` |
 | Sprint 1 | `ProductApiTests`, `CategoryApiTests`, `StockStatusTests` | `format.spec.ts`, `errors.spec.ts` |
 
@@ -223,6 +242,7 @@ cd frontend && npm start                        # http://localhost:4200
 
 ```
 docker-compose.yml        db + backend + frontend, Volumes db-data und images
+e2e/                      Browser-Tests mit Playwright
 http/api.http             alle Endpunkte zum Ausprobieren (N2)
 docs/anforderungen/       User Stories mit Akzeptanzkriterien
 docs/adr/                 Architekturentscheidungen

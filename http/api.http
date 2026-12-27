@@ -616,9 +616,19 @@ Content-Type: application/json
 GET {{host}}/api/discount-codes/hyrox10
 
 > {%
-    client.test("200 + 10 %", () => {
+    client.test("200 + 10 %, kein fester Betrag", () => {
         client.assert(response.status === 200, "Status " + response.status);
-        client.assert(response.body.percent === 10, JSON.stringify(response.body));
+        client.assert(response.body.percent === 10 && response.body.amount === null, JSON.stringify(response.body));
+    });
+%}
+
+### Rabattcode mit festem Betrag prüfen – erwartet 200 mit 5 €
+GET {{host}}/api/discount-codes/FUENFEURO
+
+> {%
+    client.test("200 + 5 €", () => {
+        client.assert(response.status === 200, "Status " + response.status);
+        client.assert(response.body.amount === 5 && response.body.percent === null, JSON.stringify(response.body));
     });
 %}
 
@@ -650,6 +660,19 @@ Content-Type: application/json
         client.assert(response.body.total < response.body.subtotal, "kein Rabatt abgezogen");
     });
     client.global.set("discountOrderId", response.body.id);
+%}
+
+### FEHLER: gleicher Code ein zweites Mal – erwartet 400 mit Feldfehler "discountCode" (ein Code je Kunde)
+POST {{host}}/api/orders
+Content-Type: application/json
+
+{ "items": [ { "productId": {{productId}}, "quantity": 1 } ], "addressId": {{addressId}}, "discountCode": "HYROX10" }
+
+> {%
+    client.test("400 + Feld discountCode", () => {
+        client.assert(response.status === 400, "Status " + response.status);
+        client.assert(response.body.errors[0].field === "discountCode", JSON.stringify(response.body));
+    });
 %}
 
 ### FEHLER: Bestellen mit abgelaufenem Rabattcode – erwartet 400 mit Feldfehler "discountCode"
@@ -747,7 +770,24 @@ GET {{host}}/api/discount-codes
     client.test("403", () => client.assert(response.status === 403, "Status " + response.status));
 %}
 
-### Kunde storniert die Rabatt-Bestellung wieder (Bestand kommt zurück) – erwartet 200
+### FEHLER: Retouren einer fremden oder unbekannten Bestellung – erwartet 404
+GET {{host}}/api/orders/999999/returns
+
+> {%
+    client.test("404", () => client.assert(response.status === 404, "Status " + response.status));
+%}
+
+### FEHLER: Konto löschen, solange eine Bestellung offen ist – erwartet 409 (0028)
+DELETE {{host}}/api/account
+Content-Type: application/json
+
+{ "currentPassword": "geheim1234" }
+
+> {%
+    client.test("409", () => client.assert(response.status === 409, "Status " + response.status));
+%}
+
+### Kunde storniert die Rabatt-Bestellung wieder (Bestand und Code kommen zurück) – erwartet 200
 PATCH {{host}}/api/orders/{{discountOrderId}}
 Content-Type: application/json
 
@@ -757,11 +797,44 @@ Content-Type: application/json
     client.test("200", () => client.assert(response.status === 200, "Status " + response.status));
 %}
 
-### Abmelden – erwartet 204
-POST {{host}}/api/auth/logout
+### Code gilt nach dem Stornieren wieder – erwartet 200
+GET {{host}}/api/discount-codes/HYROX10
+
+> {%
+    client.test("200", () => client.assert(response.status === 200, "Status " + response.status));
+%}
+
+### FEHLER: Konto löschen mit falschem Passwort – erwartet 400 mit Feldfehler "currentPassword"
+DELETE {{host}}/api/account
+Content-Type: application/json
+
+{ "currentPassword": "falsch-falsch" }
+
+> {%
+    client.test("400 + Feld currentPassword", () => {
+        client.assert(response.status === 400, "Status " + response.status);
+        client.assert(response.body.errors[0].field === "currentPassword", JSON.stringify(response.body));
+    });
+%}
+
+### Konto löschen (danach ist man abgemeldet) – erwartet 204
+DELETE {{host}}/api/account
+Content-Type: application/json
+
+{ "currentPassword": "geheim1234" }
 
 > {%
     client.test("204", () => client.assert(response.status === 204, "Status " + response.status));
+%}
+
+### FEHLER: Anmelden mit gelöschtem Konto – erwartet 401
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{customerEmail}}", "password": "geheim1234" }
+
+> {%
+    client.test("401", () => client.assert(response.status === 401, "Status " + response.status));
 %}
 
 ########################################################################################
@@ -1032,8 +1105,9 @@ Content-Type: application/json
 
 ### Test-Produkt in den Sale – erwartet 200, price ist jetzt der Sale-Preis
 < {%
-    const today = new Date().toISOString().substring(0, 10);
-    const later = new Date(Date.now() + 14 * 86400000).toISOString().substring(0, 10);
+    // Datum mit Uhrzeit, deutsche Zeit. Beginn gestern, damit der Sale sicher schon läuft.
+    const today = new Date(Date.now() - 86400000).toISOString().substring(0, 10) + "T08:00";
+    const later = new Date(Date.now() + 14 * 86400000).toISOString().substring(0, 10) + "T18:30";
     request.variables.set("today", today);
     request.variables.set("later", later);
     client.global.set("today", today);
@@ -1055,7 +1129,7 @@ Content-Type: application/json
 PUT {{host}}/api/products/{{newProductId}}/sale
 Content-Type: application/json
 
-{ "salePrice": 29.9, "from": "{{today}}", "until": "2099-12-31" }
+{ "salePrice": 29.9, "from": "{{today}}", "until": "2099-12-31T23:59" }
 
 > {%
     client.test("400 + Feld salePrice", () => {
@@ -1068,10 +1142,23 @@ Content-Type: application/json
 PUT {{host}}/api/products/{{newProductId}}/sale
 Content-Type: application/json
 
-{ "salePrice": 14.9, "from": "2020-01-01", "until": "2020-01-31" }
+{ "salePrice": 14.9, "from": "2020-01-01T00:00", "until": "2020-01-31T23:59" }
 
 > {%
     client.test("400", () => client.assert(response.status === 400, "Status " + response.status));
+%}
+
+### FEHLER: Sale ohne Zeitraum – erwartet 400 mit Feldfehlern "from" und "until"
+PUT {{host}}/api/products/{{newProductId}}/sale
+Content-Type: application/json
+
+{ "salePrice": 14.9 }
+
+> {%
+    client.test("400 + 2 Feldfehler", () => {
+        client.assert(response.status === 400, "Status " + response.status);
+        client.assert(response.body.errors.length === 2, JSON.stringify(response.body));
+    });
 %}
 
 ### Sale beenden – erwartet 200, wieder normaler Preis
@@ -1134,6 +1221,19 @@ Content-Type: application/json
     client.test("201", () => client.assert(response.status === 201, "Status " + response.status));
     client.global.set("newCodeId", response.body.id);
     client.global.set("newCode", response.body.code);
+%}
+
+### FEHLER: Prozent und fester Betrag zugleich – erwartet 400 mit Feldfehler "amount"
+POST {{host}}/api/discount-codes
+Content-Type: application/json
+
+{ "code": "BEIDES", "percent": 20, "amount": 5, "validFrom": "2026-01-01", "validUntil": "2099-12-31" }
+
+> {%
+    client.test("400 + Feld amount", () => {
+        client.assert(response.status === 400, "Status " + response.status);
+        client.assert(response.body.errors[0].field === "amount", JSON.stringify(response.body));
+    });
 %}
 
 ### FEHLER: gleicher Code nochmal – erwartet 409
@@ -1314,7 +1414,7 @@ Content-Type: application/json
     client.test("409", () => client.assert(response.status === 409, "Status " + response.status));
 %}
 
-### Eingegangen, Ware unbenutzt – erwartet 200, kommt als Retourenware in den Verkauf
+### Eingegangen, Ware originalverschlossen – erwartet 200, noch nicht im Verkauf
 PATCH {{host}}/api/returns/{{returnId}}
 Content-Type: application/json
 
@@ -1324,6 +1424,19 @@ Content-Type: application/json
     client.test("200 + RECEIVED", () => {
         client.assert(response.status === 200, "Status " + response.status);
         client.assert(response.body.status === "RECEIVED", response.body.status);
+    });
+%}
+
+### Erstattet – erwartet 200 mit Betrag, Ware geht zurück in den Verkauf
+PATCH {{host}}/api/returns/{{returnId}}
+Content-Type: application/json
+
+{ "status": "REFUNDED", "note": "Betrag überwiesen" }
+
+> {%
+    client.test("200 + Betrag", () => {
+        client.assert(response.status === 200, "Status " + response.status);
+        client.assert(response.body.refundAmount > 0, JSON.stringify(response.body));
     });
 %}
 
@@ -1338,19 +1451,6 @@ GET {{host}}/api/products?q=Test-Produkt&sale=true
     });
     const item = response.body.items.find(p => p.returnedGoods);
     if (item) client.global.set("returnedProductId", item.id);
-%}
-
-### Erstattet – erwartet 200 mit Betrag
-PATCH {{host}}/api/returns/{{returnId}}
-Content-Type: application/json
-
-{ "status": "REFUNDED", "note": "Betrag überwiesen" }
-
-> {%
-    client.test("200 + Betrag", () => {
-        client.assert(response.status === 200, "Status " + response.status);
-        client.assert(response.body.refundAmount > 0, JSON.stringify(response.body));
-    });
 %}
 
 # ---- Aufräumen ----

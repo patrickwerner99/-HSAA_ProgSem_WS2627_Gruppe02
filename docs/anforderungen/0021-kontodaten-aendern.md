@@ -31,22 +31,24 @@ Konto anlegen muss.
 
 ### Erwartetes Verhalten
 
-* `GET /api/account` liefert die eigenen Daten (ohne Passwort).
-* `PATCH /api/account` mit `name` ändert nur den Namen → 200.
-* `PATCH /api/account` mit `email` und `currentPassword` ändert die E-Mail → 200; die Sitzung bleibt gültig.
-* `PUT /api/account/password` mit `currentPassword` und `newPassword` (mind. 8 Zeichen) → 204.
-  Danach klappt die Anmeldung nur noch mit dem neuen Passwort.
-* Jeder sieht und ändert nur sein eigenes Konto; eine ID in der URL gibt es deshalb nicht.
+* **Gegeben** ich bin angemeldet, **wenn** ich nur meinen Namen ändere und speichere, **dann** steht der neue Name in der Kopfzeile, ein Passwort brauche ich dafür nicht (`PATCH /api/account` → 200).
+* **Gegeben** ich ändere meine E-Mail, **wenn** ich mein aktuelles Passwort mitschicke, **dann** ist die E-Mail geändert und ich bleibe angemeldet (200).
+* **Gegeben** ich kenne mein aktuelles Passwort, **wenn** ich ein neues mit mindestens 8 Zeichen setze, **dann** klappt die Anmeldung nur noch mit dem neuen (`PUT /api/account/password` → 204).
 
 ### Fehlerfälle
 
-* Nicht angemeldet → **401**.
-* Neue E-Mail ohne oder mit falschem aktuellem Passwort → **400**, Feldfehler `currentPassword`.
-* E-Mail gehört schon einem anderen Konto → **409**.
-* Ungültige E-Mail, leerer Name, neues Passwort zu kurz → **400** mit Feldfehler.
-* Falsches altes Passwort beim Passwortwechsel → **400**, Feldfehler `currentPassword`.
+* **Gegeben** ich bin nicht angemeldet, **wenn** ich `GET /api/account` aufrufe, **dann** bekomme ich 401.
+* **Gegeben** ich ändere meine E-Mail, **wenn** das aktuelle Passwort fehlt oder falsch ist, **dann** steht die Meldung am Passwortfeld (400, `currentPassword`) und nichts ändert sich.
+* **Gegeben** die neue E-Mail gehört schon einem anderen Konto, **wenn** ich speichere, **dann** bekomme ich 409.
+* **Gegeben** das neue Passwort ist zu kurz oder länger als 72 Bytes (Umlaute zählen doppelt), **wenn** ich speichere, **dann** steht die Meldung am Feld (400, `newPassword`).
+
+## Nicht umgesetzt, bewusst
+
+* **Andere Geräte abmelden** nach einer Passwortänderung. Sitzungen laufen nach 2 Stunden ohne Aktivität ab (ADR-0004), das reicht für einen Shop ohne Zahlungsdaten.
+* Konto löschen ist eine eigene Story: [0028](0028-konto-loeschen.md).
 
 ## Tests
 
 `AccountApiTests` (accountRequiresLogin, customerChangesName, changingEmailNeedsTheCurrentPassword,
-emailOfAnotherAccountIsAConflict, passwordChangeChecksTheOldPassword, tooShortNewPasswordIsRejected).
+emailOfAnotherAccountIsAConflict, passwordChangeChecksTheOldPassword, tooShortNewPasswordIsRejected,
+tooManyBytesInThePasswordIsAFieldErrorNotAServerError).

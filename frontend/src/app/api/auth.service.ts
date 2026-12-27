@@ -54,6 +54,11 @@ export class AuthService {
     this.state.set(user);
   }
 
+  /** Konto gelöscht: Das Backend hat die Sitzung schon beendet, hier nur noch die Anzeige. */
+  accountDeleted(): void {
+    this.state.set(null);
+  }
+
   logout(): Observable<void> {
     return this.http.post<void>('/api/auth/logout', null).pipe(
       // Auch wenn das Backend nicht antwortet: im Browser gilt man danach als abgemeldet.

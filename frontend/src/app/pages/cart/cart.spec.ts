@@ -119,6 +119,15 @@ describe('CartPage', () => {
   const orderButton = () =>
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button.order')!;
 
+  /** Wie ein Nutzer: Code ins Feld tippen und auf „Einlösen“ klicken. */
+  function typeCodeAndClick(code: string) {
+    const page = fixture.nativeElement as HTMLElement;
+    const field = page.querySelector<HTMLInputElement>('#discount-code')!;
+    field.value = code;
+    field.dispatchEvent(new Event('input'));
+    page.querySelector<HTMLButtonElement>('.code-form button[type=submit]')!.click();
+  }
+
   it('zeigt Preise vom Shop und die Summe', async () => {
     await setUp(true);
     expect(text()).toContain('Produkt 1 (500 g)');
@@ -243,11 +252,10 @@ describe('CartPage', () => {
   it('löst einen Rabattcode ein, zeigt den Rabatt und schickt den Code mit', async () => {
     await setUp(true);
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    fixture.componentInstance['codeInput'].setValue('hyrox10');
-    fixture.componentInstance['applyCode']();
+    typeCodeAndClick('hyrox10');
     http
       .expectOne('/api/discount-codes/hyrox10')
-      .flush({ code: 'HYROX10', percent: 10, validUntil: '2026-12-31' });
+      .flush({ code: 'HYROX10', percent: 10, amount: null, validUntil: '2026-12-31' });
     await fixture.whenStable();
 
     expect(text()).toContain('HYROX10');
@@ -261,8 +269,7 @@ describe('CartPage', () => {
 
   it('zeigt, warum ein Rabattcode nicht gilt', async () => {
     await setUp(true);
-    fixture.componentInstance['codeInput'].setValue('SOMMER20');
-    fixture.componentInstance['applyCode']();
+    typeCodeAndClick('SOMMER20');
     http
       .expectOne('/api/discount-codes/SOMMER20')
       .flush(
@@ -273,5 +280,47 @@ describe('CartPage', () => {
 
     expect(text()).toContain('Dieser Rabattcode ist abgelaufen.');
     expect(text()).toMatch(/49,80\s€/);
+  });
+
+  it('zieht einen festen Betrag ab, höchstens den Warenwert', async () => {
+    await setUp(true);
+    typeCodeAndClick('FUENFEURO');
+    http
+      .expectOne('/api/discount-codes/FUENFEURO')
+      .flush({ code: 'FUENFEURO', percent: null, amount: 5, validUntil: '2026-12-31' });
+    await fixture.whenStable();
+    expect(text()).toMatch(/44,80\s€/);
+
+    cart.set(1, 0);
+    expect(fixture.componentInstance['totalAfterDiscount']()).toBe(0);
+  });
+
+  it('bestellt nicht, solange ein eingetippter Code nicht eingelöst ist', async () => {
+    await setUp(true);
+    fillAddress();
+    fixture.componentInstance['codeInput'].setValue('HYROX10');
+    orderButton().click();
+    await fixture.whenStable();
+
+    http.expectNone('/api/orders');
+    expect(text()).toContain('Bitte löse den Rabattcode zuerst ein');
+  });
+
+  it('legt die neue Adresse beim zweiten Versuch nicht noch einmal an', async () => {
+    await setUp(true);
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fixture.componentInstance['address'].setValue({ ...ADDRESS });
+    orderButton().click();
+    http
+      .expectOne('/api/account/addresses')
+      .flush({ id: 9, label: null, standard: true, ...ADDRESS });
+    http
+      .expectOne('/api/orders')
+      .flush({ status: 500 }, { status: 500, statusText: 'Internal Server Error' });
+    await fixture.whenStable();
+
+    orderButton().click();
+    http.expectNone('/api/account/addresses');
+    expect(http.expectOne('/api/orders').request.body.addressId).toBe(9);
   });
 });

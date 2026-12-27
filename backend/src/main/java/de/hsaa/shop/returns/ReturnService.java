@@ -4,12 +4,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -71,9 +71,14 @@ public class ReturnService {
 
 	// ---- F1: Kunde meldet eine Retoure an ----
 
+	/**
+	 * Retoure anmelden. Zuerst wird die Bestellung gesperrt: Schickt ein Kunde das Formular mehrmals
+	 * gleichzeitig ab, laufen die Anträge dadurch nacheinander. Der zweite sieht die Retoure des ersten
+	 * und kann nicht noch einmal dieselben Stücke zurückschicken (ADR-0014).
+	 */
 	public ReturnResponse create(ReturnRequest request) {
 		AppUser customer = currentUser.require();
-		ShopOrder order = orders.findById(request.orderId())
+		ShopOrder order = orders.findByIdForUpdate(request.orderId())
 				.filter(o -> o.getCustomer().getId().equals(customer.getId()))
 				.orElseThrow(() -> new NotFoundException("Diese Bestellung gibt es nicht."));
 		if (order.getStatus() != OrderStatus.DELIVERED) {
@@ -134,17 +139,21 @@ public class ReturnService {
 			result = status == null ? returns.findAll(pageable) : returns.findByStatus(status, pageable);
 		}
 		else {
-			result = returns.findByCustomerId(viewer.getId(), pageable);
+			result = status == null
+					? returns.findByCustomerId(viewer.getId(), pageable)
+					: returns.findByCustomerIdAndStatus(viewer.getId(), status, pageable);
 		}
 		return PageResponse.of(result, r -> toResponse(r, viewer));
 	}
 
-	/** Alle Retouren zu einer Bestellung, für die Bestellseite. */
+	/** Alle Retouren zu einer Bestellung, für die Bestellseite. Fremde Bestellung → 404. */
 	@Transactional(readOnly = true)
 	public List<ReturnResponse> forOrder(Long orderId) {
 		AppUser viewer = currentUser.require();
+		orders.findById(orderId)
+				.filter(o -> viewer.getRole() == Role.ADMIN || o.getCustomer().getId().equals(viewer.getId()))
+				.orElseThrow(() -> new NotFoundException("Diese Bestellung gibt es nicht."));
 		return returns.findByOrderIdOrderByCreatedAtAsc(orderId).stream()
-				.filter(r -> viewer.getRole() == Role.ADMIN || r.getCustomer().getId().equals(viewer.getId()))
 				.map(r -> toResponse(r, viewer))
 				.toList();
 	}
@@ -152,7 +161,7 @@ public class ReturnService {
 	@Transactional(readOnly = true)
 	public ReturnResponse get(Long id) {
 		AppUser viewer = currentUser.require();
-		return toResponse(loadVisible(id, viewer), viewer);
+		return toResponse(visible(returns.findById(id), viewer), viewer);
 	}
 
 	// ---- F2: Admin bearbeitet ----
@@ -162,7 +171,7 @@ public class ReturnService {
 		if (viewer.getRole() != Role.ADMIN) {
 			throw new ForbiddenException("Retouren bearbeitet nur der Shop.");
 		}
-		ProductReturn productReturn = loadVisible(id, viewer);
+		ProductReturn productReturn = visible(returns.findByIdForUpdate(id), viewer);
 		ReturnStatus current = productReturn.getStatus();
 		ReturnStatus target = request.status();
 		if (!current.canChangeTo(target)) {
@@ -171,10 +180,11 @@ public class ReturnService {
 		}
 		if (target == ReturnStatus.RECEIVED) {
 			applyConditions(productReturn, request.conditions());
-			restockUnused(productReturn);
 		}
 		if (target == ReturnStatus.REFUNDED) {
 			productReturn.setRefundAmount(refundFor(productReturn));
+			// Erst jetzt gehört die Ware wieder dem Shop. Nach "Eingegangen" kann der Admin noch ablehnen.
+			restockUnused(productReturn);
 		}
 		if (request.note() != null && !request.note().isBlank()) {
 			productReturn.setNote(request.note().trim());
@@ -202,58 +212,62 @@ public class ReturnService {
 	/**
 	 * F2: Originalverschlossene Teile kommen als reduzierte Ware wieder in den Verkauf. Dafür gibt es pro Produkt
 	 * (Name + Größe) ein eigenes Produkt "Retourenware" mit eigenem Bestand, dauerhaft 30 % günstiger.
-	 * So bleibt die neue Ware zum vollen Preis getrennt (ADR-0010).
+	 * So bleibt die neue Ware zum vollen Preis getrennt (ADR-0010). Original und Retourenware werden gesperrt,
+	 * damit eine gleichzeitige Bestellung den Bestand nicht überschreibt.
 	 */
 	private void restockUnused(ProductReturn productReturn) {
-		LocalDate today = ShopTime.today();
 		for (ReturnLine line : productReturn.getLines()) {
 			if (line.getCondition() != ItemCondition.UNUSED) {
 				continue;
 			}
-			Optional<Product> original = products.findById(line.getProductId());
-			String name = original.map(Product::getName).orElse(line.getProductName());
-			String size = original.map(Product::getSize).orElse(null);
-			Product twin = (size == null
-					? products.findFirstByReturnedGoodsTrueAndNameAndSizeIsNull(name)
-					: products.findFirstByReturnedGoodsTrueAndNameAndSize(name, size))
-					.orElseGet(() -> original.map(o -> newReturnedGoods(o, today)).orElse(null));
-			if (twin == null) {
-				continue; // Originalprodukt gelöscht und keine Kategorie bekannt: nicht wieder verkaufen.
+			Product original = lockProduct(line.getProductId());
+			if (original == null) {
+				continue; // Produkt gibt es nicht mehr im Sortiment: nicht wieder verkaufen.
 			}
+			Product twin = products.findAllByIdForUpdate(products.findReturnedGoodsIds(original.getName())).stream()
+					.filter(p -> Objects.equals(p.getSize(), original.getSize()))
+					.findFirst()
+					.orElseGet(() -> newReturnedGoods(original));
 			twin.setStock(twin.getStock() + line.getQuantity());
 		}
 	}
 
-	private Product newReturnedGoods(Product original, LocalDate today) {
+	/** Ein Produkt mit aktuellem Bestand laden und sperren, oder null, wenn es gelöscht wurde. */
+	private Product lockProduct(Long id) {
+		return products.findAllByIdForUpdate(List.of(id)).stream().findFirst().orElse(null);
+	}
+
+	private Product newReturnedGoods(Product original) {
 		String description = "Originalverschlossener Rückläufer, Siegel geprüft. "
 				+ (original.getDescription() == null ? "" : original.getDescription());
 		Product twin = new Product(original.getName(), description.length() > 1000 ? description.substring(0, 1000)
 				: description, original.getPrice(), 0, original.getImageUrl(), original.getCategory(),
 				original.getSize(), original.getForm());
 		twin.setReturnedGoods(true);
+		twin.setEan(original.getEan());
 		BigDecimal reduced = original.getPrice()
 				.multiply(BigDecimal.valueOf(100 - RETURNED_GOODS_DISCOUNT_PERCENT))
 				.divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-		twin.startSale(reduced, today, null);
+		twin.startSale(reduced, ShopTime.today().atStartOfDay(), null);
 		return products.save(twin);
 	}
 
-	/** Erstattet wird, was der Kunde bezahlt hat: Preise aus der Bestellung, abzüglich Rabattcode (G2). */
+	/**
+	 * Erstattet wird, was der Kunde bezahlt hat: Preise aus der Bestellung, abzüglich Rabattcode (G2).
+	 * Der Rabatt wird anteilig verteilt, das passt für Prozent und für feste Beträge. Beispiel: Zwischensumme
+	 * 50 €, 5 € Rabatt, Ware für 20 € kommt zurück → 20 × 45 / 50 = 18 €.
+	 */
 	static BigDecimal refundFor(ProductReturn productReturn) {
 		BigDecimal sum = productReturn.getLines().stream()
 				.map(ReturnLine::getLineTotal)
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
-		Integer percent = productReturn.getOrder().getDiscountPercent();
-		if (percent == null) {
-			return sum.setScale(2, RoundingMode.HALF_UP);
-		}
-		return sum.multiply(BigDecimal.valueOf(100 - percent)).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+		ShopOrder order = productReturn.getOrder();
+		return sum.multiply(order.getTotal()).divide(order.getSubtotal(), 2, RoundingMode.HALF_UP);
 	}
 
 	/** Fremde Retouren sehen für Kunden aus wie nicht vorhanden (wie bei Bestellungen). */
-	private ProductReturn loadVisible(Long id, AppUser viewer) {
-		ProductReturn productReturn = returns.findById(id)
-				.orElseThrow(() -> new NotFoundException("Diese Retoure gibt es nicht."));
+	private static ProductReturn visible(Optional<ProductReturn> found, AppUser viewer) {
+		ProductReturn productReturn = found.orElseThrow(() -> new NotFoundException("Diese Retoure gibt es nicht."));
 		if (viewer.getRole() != Role.ADMIN && !productReturn.getCustomer().getId().equals(viewer.getId())) {
 			throw new NotFoundException("Diese Retoure gibt es nicht.");
 		}

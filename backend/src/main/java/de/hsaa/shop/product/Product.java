@@ -2,7 +2,7 @@ package de.hsaa.shop.product;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import de.hsaa.shop.category.Category;
 import jakarta.persistence.Column;
@@ -61,16 +61,21 @@ public class Product {
 	private ProductForm form;
 
 	/**
-	 * Sale (Sprint 3, G1, docs/anforderungen/0023): reduzierter Preis von {@code saleFrom} bis einschließlich
-	 * {@code saleUntil}. Außerhalb des Zeitraums gilt wieder {@link #price}. {@code saleUntil = null} heißt
-	 * "solange Vorrat reicht" und wird nur für Retourenware benutzt (F2), nie über die Admin-API.
+	 * Sale (Sprint 3, G1, docs/anforderungen/0023): reduzierter Preis ab {@code saleFrom} und vor
+	 * {@code saleUntil}, jeweils mit Uhrzeit. Außerhalb des Zeitraums gilt wieder {@link #price}.
+	 * {@code saleUntil = null} heißt "solange Vorrat reicht" und wird nur für Retourenware benutzt (F2),
+	 * nie über die Admin-API.
 	 */
 	@Column(precision = 6, scale = 2)
 	private BigDecimal salePrice;
 
-	private LocalDate saleFrom;
+	// Eigene Spaltennamen: Die alten Spalten sale_from/sale_until waren reine Datumsspalten. Hibernate
+	// (ddl-auto=update) legt neue Spalten an, ändert aber nie den Typ einer vorhandenen Spalte.
+	@Column(name = "sale_start")
+	private LocalDateTime saleFrom;
 
-	private LocalDate saleUntil;
+	@Column(name = "sale_end")
+	private LocalDateTime saleUntil;
 
 	/**
 	 * Barcode (EAN), optional. Darüber holt der Shop Nährwerte aus Open Food Facts (Sprint 3, H1,
@@ -132,8 +137,15 @@ public class Product {
 		return price;
 	}
 
+	/**
+	 * Neuer normaler Preis. Liegt er nicht mehr über dem Sale-Preis, wäre der Sale keiner mehr
+	 * (Kunden würden sogar mehr zahlen), deshalb endet er dann.
+	 */
 	public void setPrice(BigDecimal price) {
 		this.price = price;
+		if (salePrice != null && salePrice.compareTo(price) >= 0) {
+			endSale();
+		}
 	}
 
 	public int getStock() {
@@ -183,26 +195,27 @@ public class Product {
 
 	// ---- Sale (G1) ----
 
-	public boolean isOnSale(LocalDate today) {
-		return salePrice != null && saleFrom != null && !today.isBefore(saleFrom)
-				&& (saleUntil == null || !today.isAfter(saleUntil));
+	/** Läuft der Sale gerade? Beginn zählt mit, Ende nicht: "bis 18:00" heißt, um 18:00 Uhr ist Schluss. */
+	public boolean isOnSale(LocalDateTime now) {
+		return salePrice != null && saleFrom != null && !now.isBefore(saleFrom)
+				&& (saleUntil == null || now.isBefore(saleUntil));
 	}
 
-	/** Der Preis, den Kunden heute zahlen: im Sale der Sale-Preis, sonst der normale Preis. */
-	public BigDecimal currentPrice(LocalDate today) {
-		return isOnSale(today) ? salePrice : price;
+	/** Der Preis, den Kunden jetzt zahlen: im Sale der Sale-Preis, sonst der normale Preis. */
+	public BigDecimal currentPrice(LocalDateTime now) {
+		return isOnSale(now) ? salePrice : price;
 	}
 
 	/** Ersparnis in ganzen Prozent, z. B. 20 bei 39,90 € statt 49,90 €. */
-	public int savingPercent(LocalDate today) {
-		if (!isOnSale(today) || price.signum() == 0) {
+	public int savingPercent(LocalDateTime now) {
+		if (!isOnSale(now) || price.signum() == 0) {
 			return 0;
 		}
 		return price.subtract(salePrice).multiply(BigDecimal.valueOf(100))
 				.divide(price, 0, RoundingMode.HALF_UP).intValue();
 	}
 
-	public void startSale(BigDecimal salePrice, LocalDate from, LocalDate until) {
+	public void startSale(BigDecimal salePrice, LocalDateTime from, LocalDateTime until) {
 		this.salePrice = salePrice;
 		this.saleFrom = from;
 		this.saleUntil = until;
@@ -218,11 +231,11 @@ public class Product {
 		return salePrice;
 	}
 
-	public LocalDate getSaleFrom() {
+	public LocalDateTime getSaleFrom() {
 		return saleFrom;
 	}
 
-	public LocalDate getSaleUntil() {
+	public LocalDateTime getSaleUntil() {
 		return saleUntil;
 	}
 

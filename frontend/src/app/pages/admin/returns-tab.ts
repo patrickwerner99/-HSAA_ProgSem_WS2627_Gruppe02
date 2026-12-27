@@ -1,20 +1,33 @@
 import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ItemCondition, ProductReturn, ReturnStatus } from '../../api/models';
-import { ReturnService } from '../../api/return.service';
+import { RETURN_PAGE_SIZE, ReturnService } from '../../api/return.service';
 import { fieldErrors, userMessage } from '../../shared/errors';
 import { NotifyService } from '../../shared/notify.service';
+import { pageFromUrl } from '../../shared/order-status';
+import { Pager } from '../../shared/pager';
 import { RETURN_STATUS_LABELS, ReturnCard } from '../../shared/return-card';
+
+/** ?status=alle → alle, ?status=RECEIVED → dieser Status, sonst (auch Unsinn) die offenen. */
+function filterFromUrl(value: string | null): ReturnStatus | null {
+  if (value === 'alle') {
+    return null;
+  }
+  return value != null && value in RETURN_STATUS_LABELS ? (value as ReturnStatus) : 'REQUESTED';
+}
 
 /**
  * Reiter "Retouren" der Pflegeseite (Sprint 3, F2, docs/anforderungen/0026). Ablauf:
- * Ware prüfen (je Position originalverschlossen/geöffnet) → "Eingegangen" (originalverschlossene Teile kommen als reduzierte
- * Ware in den Verkauf) → "Erstattet". Ablehnen geht bis zur Erstattung, mit Notiz für den Kunden.
+ * Ware prüfen (je Position originalverschlossen/geöffnet) → "Eingegangen" → "Erstattet" (dabei kommen
+ * originalverschlossene Teile als reduzierte Ware in den Verkauf). Ablehnen geht bis zur Erstattung.
+ * Filter und Seite stehen in der URL (/pflege/retouren?status=RECEIVED&seite=2), siehe 0013.
  */
 @Component({
   selector: 'app-returns-tab',
-  imports: [FormsModule, MatButtonModule, ReturnCard],
+  imports: [FormsModule, MatButtonModule, Pager, ReturnCard],
   template: `
     <div class="filter" role="group" aria-label="Nach Status filtern">
       @for (option of filters; track option.label) {
@@ -48,7 +61,7 @@ import { RETURN_STATUS_LABELS, ReturnCard } from '../../shared/return-card';
                       (ngModelChange)="setCondition(r.id, line.productId, $event)"
                     >
                       <option value="UNUSED">
-                        originalverschlossen, Siegel intakt → wieder verkaufen
+                        originalverschlossen, Siegel intakt → nach Erstattung wieder verkaufen
                       </option>
                       <option value="USED">geöffnet / beschädigt → nicht wieder verkaufen</option>
                     </select>
@@ -79,6 +92,7 @@ import { RETURN_STATUS_LABELS, ReturnCard } from '../../shared/return-card';
         <p>Keine Retouren{{ status() ? ' in diesem Status' : '' }}.</p>
       }
     </div>
+    <app-pager [page]="page()" [totalItems]="total()" [size]="pageSize" (go)="go($event)" />
   `,
   styles: `
     .filter {
@@ -139,6 +153,8 @@ import { RETURN_STATUS_LABELS, ReturnCard } from '../../shared/return-card';
 export class ReturnsTab {
   private readonly service = inject(ReturnService);
   private readonly notify = inject(NotifyService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly filters: { value: ReturnStatus | null; label: string }[] = [
     { value: 'REQUESTED', label: 'Offen' },
@@ -147,6 +163,9 @@ export class ReturnsTab {
   ];
   protected readonly status = signal<ReturnStatus | null>('REQUESTED');
   protected readonly returns = signal<ProductReturn[]>([]);
+  protected readonly pageSize = RETURN_PAGE_SIZE;
+  protected readonly page = signal(0);
+  protected readonly total = signal(0);
   protected readonly error = signal<string | null>(null);
   protected readonly saving = signal(false);
   /** Zustand je Retoure und Produkt; Standard "originalverschlossen". */
@@ -154,12 +173,28 @@ export class ReturnsTab {
   protected readonly notes = signal<Record<number, string>>({});
 
   constructor() {
-    this.load();
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      this.status.set(filterFromUrl(params.get('status')));
+      this.page.set(pageFromUrl(params.get('seite')));
+      this.load();
+    });
   }
 
   protected setFilter(status: ReturnStatus | null): void {
-    this.status.set(status);
-    this.load();
+    // "Offen" ist die Standardansicht und steht deshalb nicht in der URL.
+    this.updateUrl({ status: status === 'REQUESTED' ? null : (status ?? 'alle'), seite: null });
+  }
+
+  protected go(page: number): void {
+    this.updateUrl({ seite: page > 0 ? page + 1 : null });
+  }
+
+  private updateUrl(queryParams: Record<string, string | number | null>): void {
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams,
+      queryParamsHandling: 'merge',
+    });
   }
 
   protected conditionOf(returnId: number, productId: number): ItemCondition {
@@ -215,8 +250,11 @@ export class ReturnsTab {
   }
 
   private load(): void {
-    this.service.list({ status: this.status(), page: 0 }).subscribe({
-      next: (page) => this.returns.set(page.items),
+    this.service.list({ status: this.status(), page: this.page() }).subscribe({
+      next: (result) => {
+        this.returns.set(result.items);
+        this.total.set(result.totalItems);
+      },
       error: (error) => this.error.set(userMessage(error)),
     });
   }

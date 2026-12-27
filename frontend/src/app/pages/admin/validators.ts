@@ -69,6 +69,18 @@ const MESSAGES: Record<string, Record<string, string>> = {
     pricePositive: 'Der Preis muss größer als 0 sein.',
     priceMax: 'Der Preis darf höchstens 9.999,99 € betragen.',
   },
+  salePrice: {
+    saleRequired: 'Bitte einen Sale-Preis eingeben.',
+    saleTooHigh: 'Der Sale-Preis muss unter dem normalen Preis liegen.',
+    priceFormat: 'Bitte einen Preis wie 29,90 eingeben.',
+    pricePositive: 'Der Preis muss größer als 0 sein.',
+    priceMax: 'Der Preis darf höchstens 9.999,99 € betragen.',
+  },
+  saleFrom: { saleRequired: 'Bitte angeben, ab wann der Sale gilt.' },
+  saleUntil: {
+    saleRequired: 'Bitte angeben, bis wann der Sale gilt.',
+    saleOrder: 'Das Ende muss nach dem Beginn liegen.',
+  },
   stock: {
     required: 'Bitte einen Bestand eingeben.',
     stockWhole: 'Der Bestand muss eine ganze Zahl ab 0 sein.',

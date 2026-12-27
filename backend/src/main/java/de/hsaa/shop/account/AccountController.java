@@ -19,12 +19,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import de.hsaa.shop.account.AccountDtos.AccountDeleteRequest;
 import de.hsaa.shop.account.AccountDtos.AccountUpdateRequest;
 import de.hsaa.shop.account.AccountDtos.AddressRequest;
 import de.hsaa.shop.account.AccountDtos.AddressResponse;
 import de.hsaa.shop.account.AccountDtos.PasswordChangeRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 
 /**
@@ -33,6 +35,7 @@ import jakarta.validation.Valid;
  * <pre>
  * GET    /api/account                    eigene Kontodaten                     200 / 401
  * PATCH  /api/account                    Name / E-Mail ändern                  200 / 400 / 401 / 409
+ * DELETE /api/account                    Konto löschen (mit Passwort)         204 / 400 / 401 / 403 / 409
  * PUT    /api/account/password           Passwort ändern                       204 / 400 / 401
  * GET    /api/account/addresses          gespeicherte Adressen                 200 / 401
  * POST   /api/account/addresses          Adresse anlegen                       201 / 400 / 401 / 409
@@ -63,6 +66,19 @@ public class AccountController {
 		AppUser user = service.update(request);
 		updateSessionLogin(user, httpRequest, httpResponse);
 		return UserResponse.from(user);
+	}
+
+	/** Konto löschen und gleich abmelden, denn das Konto zur Sitzung gibt es danach nicht mehr. */
+	@DeleteMapping
+	public ResponseEntity<Void> delete(@Valid @RequestBody AccountDeleteRequest request,
+			HttpServletRequest httpRequest) {
+		service.deleteAccount(request.currentPassword());
+		HttpSession session = httpRequest.getSession(false);
+		if (session != null) {
+			session.invalidate();
+		}
+		SecurityContextHolder.clearContext();
+		return ResponseEntity.noContent().build();
 	}
 
 	@PutMapping("/password")

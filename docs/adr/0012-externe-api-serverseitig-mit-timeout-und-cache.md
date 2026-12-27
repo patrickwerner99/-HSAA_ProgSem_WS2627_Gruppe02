@@ -6,6 +6,8 @@ decision-makers: "Gruppe 02"
 
 # Externe API serverseitig anbinden, mit Timeout, Cache und Ersatzanzeige
 
+> Ergänzt durch [ADR-0015](0015-limits-und-cache-der-externen-api.md): Limits, Dauer des Zwischenspeichers, Pause nach Fehlern.
+
 ## Kontext und Problembeschreibung
 
 H2 verlangt, dass der Shop nutzbar bleibt, wenn die externe API (Open Food Facts, ADR-0011) langsam oder nicht

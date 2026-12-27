@@ -23,6 +23,11 @@ export class AccountService {
     return this.http.put<void>('/api/account/password', { currentPassword, newPassword });
   }
 
+  /** Konto löschen (0028). 409, solange noch Bestellungen oder Retouren offen sind. */
+  deleteAccount(currentPassword: string): Observable<void> {
+    return this.http.delete<void>('/api/account', { body: { currentPassword } });
+  }
+
   addresses(): Observable<SavedAddress[]> {
     return this.http.get<SavedAddress[]>('/api/account/addresses');
   }

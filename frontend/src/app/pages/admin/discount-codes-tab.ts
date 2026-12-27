@@ -1,12 +1,22 @@
-import { DatePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  AbstractControl,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidationErrors,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { DiscountService } from '../../api/discount.service';
 import { DiscountCode } from '../../api/models';
 import { fieldErrors, userMessage } from '../../shared/errors';
+import { parsePrice } from '../../shared/format';
 import { NotifyService } from '../../shared/notify.service';
 
 /** Heute als yyyy-MM-dd (für <input type="date">). */
@@ -15,13 +25,31 @@ function isoDate(date = new Date()): string {
   return local.toISOString().slice(0, 10);
 }
 
+/** Prozent: ganze Zahl 1 bis 50. Fester Betrag: 0,01 bis 100 €. Gleiche Grenzen wie im Backend. */
+function discountValue(control: AbstractControl): ValidationErrors | null {
+  const value = parsePrice(control.value);
+  const isPercent = control.parent?.get('type')?.value !== 'amount';
+  const valid = isPercent
+    ? value !== null && Number.isInteger(value) && value >= 1 && value <= 50
+    : value !== null && value > 0 && value <= 100;
+  return valid ? null : { discount: true };
+}
+
 /**
  * Reiter "Rabattcodes" der Pflegeseite (Sprint 3, G2, docs/anforderungen/0024): anlegen, ab- und
  * einschalten, löschen (nur nie benutzte). Die Regeln prüft verbindlich das Backend.
  */
 @Component({
   selector: 'app-discount-codes-tab',
-  imports: [DatePipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [
+    CurrencyPipe,
+    DatePipe,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+  ],
   template: `
     <form class="new-code" [formGroup]="form" (ngSubmit)="create()" novalidate>
       <h2>Neuer Rabattcode</h2>
@@ -38,9 +66,22 @@ function isoDate(date = new Date()): string {
         </mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Rabatt</mat-label>
-          <input matInput type="number" formControlName="percent" min="1" max="50" required />
-          <span matTextSuffix>&nbsp;%</span>
-          <mat-error>{{ message('percent', 'Zwischen 1 und 50 %.') }}</mat-error>
+          <input matInput formControlName="value" inputmode="decimal" required />
+          <mat-error>{{
+            message(
+              'value',
+              form.controls.type.value === 'percent'
+                ? 'Ganze Zahl von 1 bis 50.'
+                : 'Betrag von 0,01 bis 100 €, z. B. 5,00.'
+            )
+          }}</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Art</mat-label>
+          <mat-select formControlName="type">
+            <mat-option value="percent">Prozent (%)</mat-option>
+            <mat-option value="amount">Fester Betrag (€)</mat-option>
+          </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>gültig ab</mat-label>
@@ -58,6 +99,7 @@ function isoDate(date = new Date()): string {
           <mat-error>{{ message('maxUses', 'Mindestens 1, oder leer lassen.') }}</mat-error>
         </mat-form-field>
       </div>
+      <p class="rule">Jeder Kunde kann einen Code einmal einlösen.</p>
       <button mat-flat-button type="submit" [disabled]="saving()">
         {{ saving() ? 'Speichert…' : 'Code anlegen' }}
       </button>
@@ -85,7 +127,13 @@ function isoDate(date = new Date()): string {
           @for (code of codes(); track code.id) {
             <tr>
               <td class="name">{{ code.code }}</td>
-              <td class="num">{{ code.percent }} %</td>
+              <td class="num">
+                @if (code.amount !== null) {
+                  {{ code.amount | currency }}
+                } @else {
+                  {{ code.percent }} %
+                }
+              </td>
               <td>
                 {{ code.validFrom | date: 'dd.MM.yyyy' }} –
                 {{ code.validUntil | date: 'dd.MM.yyyy' }}
@@ -141,6 +189,10 @@ function isoDate(date = new Date()): string {
       gap: 0.75rem;
       margin-bottom: 0.75rem;
     }
+    .rule {
+      margin: 0 0 0.75rem;
+      color: var(--shop-muted);
+    }
     .form-error {
       color: var(--stock-out);
       font-weight: 600;
@@ -161,8 +213,10 @@ export class DiscountCodesTab {
       nonNullable: true,
       validators: [Validators.required, Validators.pattern(/^[A-Za-z0-9-]{3,20}$/)],
     }),
-    percent: new FormControl<number | null>(10, {
-      validators: [Validators.required, Validators.min(1), Validators.max(50)],
+    type: new FormControl<'percent' | 'amount'>('percent', { nonNullable: true }),
+    value: new FormControl('10', {
+      nonNullable: true,
+      validators: [Validators.required, discountValue],
     }),
     validFrom: new FormControl(isoDate(), { nonNullable: true, validators: [Validators.required] }),
     validUntil: new FormControl(isoDate(new Date(Date.now() + 30 * 86400000)), {
@@ -173,6 +227,10 @@ export class DiscountCodesTab {
   });
 
   constructor() {
+    // Andere Art, andere Grenzen: 60 ist als Betrag erlaubt, als Prozent nicht.
+    this.form.controls.type.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.form.controls.value.updateValueAndValidity());
     this.load();
   }
 
@@ -195,12 +253,14 @@ export class DiscountCodesTab {
       return;
     }
     const value = this.form.getRawValue();
+    const discount = parsePrice(value.value);
     this.saving.set(true);
     this.formError.set(null);
     this.discounts
       .create({
         code: value.code.trim(),
-        percent: value.percent!,
+        percent: value.type === 'percent' ? discount : null,
+        amount: value.type === 'amount' ? discount : null,
         validFrom: value.validFrom,
         validUntil: value.validUntil,
         maxUses: value.maxUses || null,
@@ -216,8 +276,12 @@ export class DiscountCodesTab {
           this.saving.set(false);
           const errors = fieldErrors(error);
           for (const { field, message } of errors) {
-            this.form.get(field)?.setErrors({ server: message });
-            this.form.get(field)?.markAsTouched();
+            // percent und amount teilen sich im Formular ein Feld.
+            const control = this.form.get(
+              field === 'percent' || field === 'amount' ? 'value' : field,
+            );
+            control?.setErrors({ server: message });
+            control?.markAsTouched();
           }
           this.formError.set(
             errors.length > 0 ? 'Bitte prüfe die markierten Felder.' : userMessage(error),

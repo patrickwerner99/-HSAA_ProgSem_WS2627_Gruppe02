@@ -3,6 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { PageResponse, ProductReturn, ReturnInput, ReturnStatus, ReturnUpdate } from './models';
 
+export const RETURN_PAGE_SIZE = 10;
+
 /** Retouren (Sprint 3, F1/F2): Kunden sehen ihre eigenen, Admins alle (filtert das Backend). */
 @Injectable({ providedIn: 'root' })
 export class ReturnService {
@@ -16,7 +18,7 @@ export class ReturnService {
     status?: ReturnStatus | null;
     page?: number;
   }): Observable<PageResponse<ProductReturn>> {
-    let params = new HttpParams().set('page', query.page ?? 0).set('size', 20);
+    let params = new HttpParams().set('page', query.page ?? 0).set('size', RETURN_PAGE_SIZE);
     if (query.status) {
       params = params.set('status', query.status);
     }

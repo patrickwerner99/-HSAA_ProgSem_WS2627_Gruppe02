@@ -52,7 +52,7 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	public ProblemDetail handleUnreadable(HttpMessageNotReadableException ex) {
 		return problem(HttpStatus.BAD_REQUEST, "Ungültige Eingabe",
-				"Die Eingabe enthält ungültige Werte. Bitte prüfe Preis und Bestand.");
+				"Die Eingabe enthält ungültige Werte. Bitte prüfe Zahlen und Datumsangaben.");
 	}
 
 	/** z. B. /api/products/abc statt einer Zahl. */

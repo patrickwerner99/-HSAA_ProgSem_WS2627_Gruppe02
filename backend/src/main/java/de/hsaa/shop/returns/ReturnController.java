@@ -25,7 +25,7 @@ import jakarta.validation.Valid;
  * <pre>
  * POST  /api/returns                          Retoure anmelden (Kunde)              201 / 400 / 401 / 404 / 409
  * GET   /api/returns?status=&amp;page=&amp;size=      Kunde: eigene, Admin: alle            200 / 401
- * GET   /api/orders/{orderId}/returns           Retouren zu einer Bestellung          200 / 401
+ * GET   /api/orders/{orderId}/returns           Retouren zu einer Bestellung          200 / 401 / 404
  * GET   /api/returns/{id}                     eine Retoure                          200 / 401 / 404
  * PATCH /api/returns/{id}                     Status setzen (nur Admin)             200 / 400 / 403 / 404 / 409
  * </pre>

@@ -73,24 +73,27 @@
     <section class="sale-block" aria-labelledby="sale-title">
       <h3 id="sale-title">Sale (optional)</h3>
       <p class="hint">
-        Reduzierter Preis für einen Zeitraum; beide Tage zählen mit. Zum Beenden den Sale-Preis
-        leeren.
+        @if (returnedGoods) {
+          Retourenware ist dauerhaft reduziert, solange der Vorrat reicht.
+        } @else {
+          Reduzierter Preis für einen Zeitraum mit Uhrzeit. Zum Beenden alle drei Felder leeren.
+        }
       </p>
       <div class="row three">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Sale-Preis</mat-label>
           <input matInput formControlName="salePrice" inputmode="decimal" placeholder="29,90" />
           <span matTextSuffix>&nbsp;€</span>
-          <mat-error>{{ messageFor('price', form.controls.salePrice) }}</mat-error>
+          <mat-error>{{ messageFor('salePrice', form.controls.salePrice) }}</mat-error>
         </mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>von</mat-label>
-          <input matInput type="date" formControlName="saleFrom" />
+          <input matInput type="datetime-local" formControlName="saleFrom" />
           <mat-error>{{ messageFor('saleFrom', form.controls.saleFrom) }}</mat-error>
         </mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>bis</mat-label>
-          <input matInput type="date" formControlName="saleUntil" />
+          <input matInput type="datetime-local" formControlName="saleUntil" />
           <mat-error>{{ messageFor('saleUntil', form.controls.saleUntil) }}</mat-error>
         </mat-form-field>
       </div>
@@ -143,7 +146,7 @@
 
   <mat-dialog-actions align="end">
     <button mat-button type="button" mat-dialog-close [disabled]="saving()">Abbrechen</button>
-    <button mat-flat-button type="submit" [disabled]="form.invalid || saving()">
+    <button mat-flat-button type="submit" [disabled]="saving()">
       {{ saving() ? 'Speichert…' : 'Speichern' }}
     </button>
   </mat-dialog-actions>

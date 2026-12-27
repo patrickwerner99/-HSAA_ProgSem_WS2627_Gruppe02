@@ -33,21 +33,25 @@ Hause und mal ins Büro liefern lassen kann, ohne jedes Mal alles neu einzutippe
 
 ### Erwartetes Verhalten
 
-* `GET/POST /api/account/addresses`, `PUT/DELETE /api/account/addresses/{id}`.
-* Die erste Adresse wird automatisch Standard. `"standard": true` an einer anderen macht diese zum Standard.
-* Wird die Standardadresse gelöscht, wird die nächste Adresse Standard.
-* `POST /api/orders` mit `addressId` nimmt die gespeicherte Adresse, mit `deliveryAddress` eine neu eingegebene.
-* `GET /api/orders/{id}` zeigt dieselbe Adresse wie beim Bestellen, auch nach Ändern oder Löschen der gespeicherten.
+* **Gegeben** ich habe noch keine Adresse, **wenn** ich unter „Mein Konto“ eine ausfülle und „Adresse speichern“ klicke, **dann** erscheint sie in der Liste, ist Standard und nach dem Neuladen noch da.
+* **Gegeben** ich habe zwei Adressen, **wenn** ich bei der zweiten „Als Standard“ klicke, **dann** ist nur noch sie Standard und im Warenkorb vorausgewählt.
+* **Gegeben** ich lösche meine Standardadresse, **wenn** noch andere da sind, **dann** wird die älteste davon Standard.
+* **Gegeben** ich habe mehrere Adressen, **wenn** ich im Warenkorb eine auswähle und bestelle, **dann** geht die Bestellung an diese (`POST /api/orders` mit `addressId`).
+* **Gegeben** ich habe bestellt, **wenn** ich die Adresse später im Konto ändere oder lösche, **dann** zeigt die Bestellung weiter die alte Adresse und die alten Preise (E3).
 
 ### Fehlerfälle
 
-* Straße ohne Hausnummer, PLZ nicht 5-stellig, Pflichtfeld leer → **400** mit Feldfehler.
-* 11. Adresse → **409**.
-* Adresse eines anderen Kunden lesen, ändern, löschen oder bei der Bestellung verwenden → **404**.
-* Bestellung ohne `addressId` und ohne `deliveryAddress` → **400**, Feldfehler `deliveryAddress`.
+* **Gegeben** das Adressformular ist unvollständig, **wenn** ich speichere, **dann** stehen die Meldungen an den Feldern und nichts wird gespeichert (400).
+* **Gegeben** ich habe 10 Adressen, **wenn** ich eine elfte speichern will, **dann** bekomme ich 409.
+* **Gegeben** eine Adresse gehört jemand anderem, **wenn** ich sie ändern oder löschen will, **dann** bekomme ich 404. **Wenn** ich damit bestellen will, **dann** 400 mit Feldfehler `addressId`.
+* **Gegeben** ich speichere im Warenkorb eine neue Adresse und das Bestellen scheitert danach, **wenn** ich es noch einmal versuche, **dann** wird die Adresse nicht doppelt angelegt.
+
+## Korrektur nach Review 3
+
+Status stand auf „erfüllt“, obwohl „Adresse speichern“ im Browser die Seite neu lud. Ursache: Dem `<form>` fehlte
+`[formGroup]`, deshalb schickte der Browser das Formular selbst ab. Behoben, und die Tests klicken jetzt auf den Knopf.
 
 ## Tests
 
-`AccountApiTests` (firstAddressBecomesStandard, anotherAddressCanBecomeStandard,
-deletingTheStandardAddressMakesAnotherOneStandard, invalidAddressIsRejected, foreignAddressesAreInvisible,
-atMostTenAddresses, orderWithSavedAddressKeepsACopy, foreignAddressCannotBeUsedForAnOrder), `cart.spec.ts`.
+`e2e/tests/kunde.spec.ts` (Adresse speichern, Bestellung behält ihre Adresse), `account-settings.spec.ts`, `cart.spec.ts`,
+`AccountApiTests` (Abschnitt „E2“ und „E2 + E3“).

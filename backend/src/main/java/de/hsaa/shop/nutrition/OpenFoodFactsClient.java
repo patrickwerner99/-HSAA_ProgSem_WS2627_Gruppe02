@@ -25,6 +25,7 @@ import de.hsaa.shop.common.ExternalServiceException;
 @Component
 public class OpenFoodFactsClient {
 
+	static final String UNAVAILABLE = "Die Nährwerte sind gerade nicht erreichbar. Bitte versuche es später.";
 	static final String FIELDS = "product_name,brands,nutriments,nutriscore_grade";
 
 	private final RestClient client;
@@ -66,7 +67,7 @@ public class OpenFoodFactsClient {
 					});
 		}
 		catch (RestClientException ex) {
-			throw new ExternalServiceException("Die Nährwerte sind gerade nicht erreichbar. Bitte versuche es später.");
+			throw new ExternalServiceException(UNAVAILABLE);
 		}
 		if (response == null || response.status() != 1 || response.product() == null) {
 			return Optional.empty();

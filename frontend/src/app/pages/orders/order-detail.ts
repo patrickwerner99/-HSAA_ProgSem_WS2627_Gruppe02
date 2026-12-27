@@ -20,6 +20,13 @@ import { NotifyService } from '../../shared/notify.service';
 import { ORDER_STATUS_LABELS } from '../../shared/order-status';
 import { StatusChip } from '../../shared/status-chip';
 
+/** Rückgabefrist wie im Backend (ReturnService.RETURN_PERIOD); verbindlich prüft das Backend. */
+const RETURN_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
+
+function withinReturnPeriod(deliveredAt: string): boolean {
+  return Date.now() < new Date(deliveredAt).getTime() + RETURN_PERIOD_MS;
+}
+
 /**
  * /bestellungen/:id – eine Bestellung mit Positionen. Kunden können stornieren, solange sie
  * noch nicht bearbeitet wird; Admins setzen den nächsten Status (B4). Welche Knöpfe erscheinen,
@@ -98,6 +105,7 @@ export class OrderDetailPage {
     () =>
       !this.isAdmin() &&
       this.order()?.status === 'DELIVERED' &&
+      withinReturnPeriod(this.order()!.updatedAt) &&
       Object.values(this.returnable()).some((left) => left > 0),
   );
 
@@ -112,9 +120,11 @@ export class OrderDetailPage {
     this.returnFormOpen.set(true);
   }
 
-  protected setReturnQuantity(productId: number, value: string): void {
+  /** Menge auf 0 bis „noch möglich“ begrenzen und so auch ins Feld zurückschreiben. */
+  protected setReturnQuantity(productId: number, field: HTMLInputElement): void {
     const max = this.returnable()[productId] ?? 0;
-    const quantity = Math.max(0, Math.min(max, Math.floor(Number(value) || 0)));
+    const quantity = Math.max(0, Math.min(max, Math.floor(Number(field.value) || 0)));
+    field.value = String(quantity);
     this.returnQuantities.update((current) => ({ ...current, [productId]: quantity }));
   }
 

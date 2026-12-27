@@ -1,14 +1,14 @@
 package de.hsaa.shop.product;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import de.hsaa.shop.common.ShopTime;
 
 /**
  * Antwort der API für ein Produkt. {@code stockStatus} ist für die Kundenansicht,
  * {@code stock} (genaue Zahl) für die Pflegeseite.
- * {@code price} ist immer der Preis, den Kunden heute zahlen (im Sale der Sale-Preis, G1).
+ * {@code price} ist immer der Preis, den Kunden jetzt zahlen (im Sale der Sale-Preis, G1).
  * {@code regularPrice} ist der normale Preis, den der Admin pflegt; im Sale steht er durchgestrichen daneben.
  */
 public record ProductResponse(
@@ -27,18 +27,18 @@ public record ProductResponse(
 		boolean onSale,
 		int savingPercent,
 		BigDecimal salePrice,
-		LocalDate saleFrom,
-		LocalDate saleUntil,
+		LocalDateTime saleFrom,
+		LocalDateTime saleUntil,
 		boolean returnedGoods,
 		String ean) {
 
 	static ProductResponse from(Product product) {
-		LocalDate today = ShopTime.today();
+		LocalDateTime now = ShopTime.now();
 		return new ProductResponse(
 				product.getId(),
 				product.getName(),
 				product.getDescription(),
-				product.currentPrice(today),
+				product.currentPrice(now),
 				product.getStock(),
 				StockStatus.of(product.getStock()),
 				product.getImageUrl(),
@@ -47,8 +47,8 @@ public record ProductResponse(
 				product.getSize(),
 				product.getForm(),
 				product.getPrice(),
-				product.isOnSale(today),
-				product.savingPercent(today),
+				product.isOnSale(now),
+				product.savingPercent(now),
 				product.getSalePrice(),
 				product.getSaleFrom(),
 				product.getSaleUntil(),

@@ -105,7 +105,7 @@
         @if (addressFromLastOrder()) {
           <p class="hint">Aus deiner letzten Bestellung übernommen. Du kannst sie hier ändern.</p>
         }
-        <form class="address-form" (ngSubmit)="order()" novalidate>
+        <form class="address-form" [formGroup]="address" (ngSubmit)="order()" novalidate>
           <app-address-fields [form]="address" />
           @if (savedAddresses().length < 10) {
             <mat-checkbox [formControl]="saveNewAddress">In meinem Konto speichern</mat-checkbox>
@@ -121,11 +121,16 @@
       @if (discount(); as applied) {
         <p class="applied">
           Rabattcode <strong>{{ applied.code }}</strong
-          >: −{{ applied.percent }} %
+          >:
+          @if (applied.amount !== null) {
+            −{{ applied.amount | currency }}
+          } @else {
+            −{{ applied.percent }} %
+          }
           <button mat-button type="button" (click)="removeCode()">Entfernen</button>
         </p>
       } @else {
-        <form class="code-form" (ngSubmit)="applyCode()">
+        <form class="code-form" [formGroup]="codeForm" (ngSubmit)="applyCode()">
           <label for="discount-code">Rabattcode</label>
           <input
             id="discount-code"

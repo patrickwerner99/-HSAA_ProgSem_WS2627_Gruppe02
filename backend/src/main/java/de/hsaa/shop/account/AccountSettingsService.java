@@ -11,11 +11,16 @@ import de.hsaa.shop.account.AccountDtos.AddressRequest;
 import de.hsaa.shop.account.AccountDtos.AddressResponse;
 import de.hsaa.shop.account.AccountDtos.PasswordChangeRequest;
 import de.hsaa.shop.common.ConflictException;
+import de.hsaa.shop.common.ForbiddenException;
 import de.hsaa.shop.common.InvalidFieldException;
 import de.hsaa.shop.common.NotFoundException;
+import de.hsaa.shop.order.OrderStatus;
+import de.hsaa.shop.order.ShopOrderRepository;
+import de.hsaa.shop.returns.ProductReturnRepository;
+import de.hsaa.shop.returns.ReturnStatus;
 
 /**
- * Das eigene Konto pflegen (Sprint 3, E1 und E2): Name, E-Mail, Passwort und gespeicherte Adressen.
+ * Das eigene Konto pflegen (Sprint 3, E1 und E2): Name, E-Mail, Passwort, gespeicherte Adressen, Konto löschen.
  * Jede Methode arbeitet nur mit dem angemeldeten Nutzer, fremde Konten und Adressen sind nie erreichbar.
  */
 @Service
@@ -29,13 +34,17 @@ public class AccountSettingsService {
 	private final AppUserRepository users;
 	private final SavedAddressRepository addresses;
 	private final PasswordEncoder passwordEncoder;
+	private final ShopOrderRepository orders;
+	private final ProductReturnRepository returns;
 
 	public AccountSettingsService(CurrentUser currentUser, AppUserRepository users, SavedAddressRepository addresses,
-			PasswordEncoder passwordEncoder) {
+			PasswordEncoder passwordEncoder, ShopOrderRepository orders, ProductReturnRepository returns) {
 		this.currentUser = currentUser;
 		this.users = users;
 		this.addresses = addresses;
 		this.passwordEncoder = passwordEncoder;
+		this.orders = orders;
+		this.returns = returns;
 	}
 
 	// ---- E1: Kontodaten ----
@@ -67,7 +76,32 @@ public class AccountSettingsService {
 	public void changePassword(PasswordChangeRequest request) {
 		AppUser user = currentUser.require();
 		requirePassword(user, request.currentPassword());
+		AccountService.requireBcryptLength("newPassword", request.newPassword());
 		user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+	}
+
+	/**
+	 * Konto löschen (0028, ADR-0013). Erst wenn nichts mehr offen ist, sonst wüsste der Shop nicht, wohin mit
+	 * Ware oder Geld. Adressen werden gelöscht, das Konto anonymisiert; Bestellungen bleiben als Beleg.
+	 */
+	public void deleteAccount(String currentPassword) {
+		AppUser user = currentUser.require();
+		if (user.getRole() == Role.ADMIN) {
+			throw new ForbiddenException("Das Admin-Konto kann nicht gelöscht werden.");
+		}
+		requirePassword(user, currentPassword);
+		if (orders.existsByCustomerIdAndStatusIn(user.getId(),
+				List.of(OrderStatus.RECEIVED, OrderStatus.PROCESSING, OrderStatus.SHIPPED))) {
+			throw new ConflictException("Du hast noch offene Bestellungen. Bitte warte, bis sie zugestellt sind, "
+					+ "oder storniere sie. Danach kannst du dein Konto löschen.");
+		}
+		if (returns.existsByCustomerIdAndStatusIn(user.getId(),
+				List.of(ReturnStatus.REQUESTED, ReturnStatus.RECEIVED))) {
+			throw new ConflictException("Du hast noch eine offene Retoure. Sobald sie abgeschlossen ist, "
+					+ "kannst du dein Konto löschen.");
+		}
+		addresses.deleteAll(addresses.findByOwnerIdOrderByStandardDescCreatedAtAsc(user.getId()));
+		user.anonymize();
 	}
 
 	/** Falsches Passwort ist ein Feldfehler (400), kein 401: angemeldet ist man ja. */

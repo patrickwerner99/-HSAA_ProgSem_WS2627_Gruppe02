@@ -3,7 +3,7 @@ status: "erfüllt"
 prioritaet: "Must"
 sprint: "Sprint 3"
 quelle: "Sprint 3, H1 und H2"
-adr: "ADR-0011, ADR-0012"
+adr: "ADR-0011, ADR-0012, ADR-0015"
 ---
 
 # Nährwerte aus Open Food Facts (externe API)
@@ -36,22 +36,18 @@ ist, bevor ich kaufe.
 
 ### Erwartetes Verhalten
 
-* `GET /api/products/{id}/nutrition` → 200 mit `energyKcal`, `protein`, `carbohydrates`, `sugars`, `fat`,
-  `saturatedFat`, `salt` (pro 100 g), `productName`, `brands`, `source`, `sourceUrl`, `fetchedAt`, `stale`.
-* Das Backend fragt Open Food Facts, nicht der Browser (ADR-0012). Antworten werden 24 Stunden gespeichert.
-* Der Admin kann pro Produkt einen Barcode (EAN-8 oder 12–14 Ziffern) eintragen; leer = keine Nährwerte.
+* **Gegeben** ein Produkt mit Barcode, **wenn** ich seine Seite öffne, **dann** sehe ich zuerst das Produkt und kurz danach „Nährwerte pro 100 g“ mit Quelle und Link.
+* **Gegeben** die Nährwerte wurden in den letzten 24 Stunden schon geholt, **wenn** jemand die Seite öffnet, **dann** kommen sie aus dem Zwischenspeicher, ohne Open Food Facts zu fragen.
+* **Gegeben** ein Produkt ohne Barcode, **wenn** ich es öffne, **dann** gibt es keinen Nährwert-Abschnitt.
 
 ### Fehlerfälle
 
-* Produkt ohne Barcode → **404** „Für dieses Produkt sind keine Nährwerte hinterlegt.“
-* Open Food Facts kennt den Barcode nicht → **404**.
-* Open Food Facts antwortet nicht innerhalb von 2,5 s oder mit Fehler, nichts gespeichert → **503** „Gerade nicht
-  verfügbar“. Mit gespeicherten Werten → **200** mit `stale: true`.
-* `GET /api/products/{id}` funktioniert immer, auch wenn Open Food Facts weg ist.
-* Ungültiger Barcode beim Speichern → **400**, Feldfehler `ean`.
+* **Gegeben** Open Food Facts antwortet nicht innerhalb von 2,5 s oder mit einem Fehler, **wenn** ich ein Produkt öffne, **dann** steht dort „Nährwerte sind gerade nicht verfügbar“ und ich kann trotzdem kaufen (API: 503).
+* **Gegeben** Open Food Facts ist weg und es gibt ältere Werte, **wenn** ich das Produkt öffne, **dann** sehe ich diese mit „Stand …, gerade nicht aktualisierbar“ (200, `stale: true`).
+* **Gegeben** gerade ist eine Abfrage gescheitert, **wenn** in den nächsten 30 Sekunden jemand ein Produkt öffnet, **dann** wartet er nicht wieder auf den Timeout (ADR-0015).
+* **Gegeben** Open Food Facts kennt den Barcode nicht oder es gibt keinen, **wenn** ich `GET /api/products/{id}/nutrition` aufrufe, **dann** 404.
+* **Gegeben** der Admin gibt einen ungültigen Barcode ein, **wenn** er speichert, **dann** 400 mit Feldfehler `ean`.
 
 ## Tests
 
-`NutritionApiTests` (8 Tests; ein kleiner Test-Server ersetzt Open Food Facts und spielt Antwort, unbekannten
-Barcode, Ausfall und langsame Antwort durch), `product-detail.spec.ts` (Nährwerte anzeigen, 503 → Hinweis und
-weiter kaufbar, ohne Barcode keine Anfrage).
+`NutritionApiTests` (ein kleiner Test-Server ersetzt Open Food Facts), `product-detail.spec.ts`, `e2e/tests/kunde.spec.ts` (Nährwerte).

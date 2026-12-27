@@ -51,7 +51,9 @@
                 <span class="sale-tag"
                   >Sale {{ product.price | currency }} bis
                   {{
-                    product.saleUntil ? (product.saleUntil | date: 'dd.MM.') : 'Vorrat reicht'
+                    product.saleUntil
+                      ? (product.saleUntil | date: 'dd.MM., HH:mm')
+                      : 'Vorrat reicht'
                   }}</span
                 >
               }

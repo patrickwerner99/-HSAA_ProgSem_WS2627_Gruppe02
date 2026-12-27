@@ -14,3 +14,6 @@
 | 0010 | Originalverschlossene Retourenware als eigenes, reduziertes Produkt | angenommen | 2026-11-19 | [0010-retourenware-als-eigenes-produkt.md](0010-retourenware-als-eigenes-produkt.md) |
 | 0011 | Open Food Facts als externe API für Nährwerte | angenommen | 2026-11-19 | [0011-open-food-facts-als-externe-api.md](0011-open-food-facts-als-externe-api.md) |
 | 0012 | Externe API serverseitig anbinden, mit Timeout, Cache und Ersatzanzeige | angenommen | 2026-11-19 | [0012-externe-api-serverseitig-mit-timeout-und-cache.md](0012-externe-api-serverseitig-mit-timeout-und-cache.md) |
+| 0013 | Konto löschen durch Anonymisieren | angenommen | 2026-12-27 | [0013-konto-loeschen-durch-anonymisieren.md](0013-konto-loeschen-durch-anonymisieren.md) |
+| 0014 | Bestellung bei Retoure und Statuswechsel sperren | angenommen | 2026-12-27 | [0014-bestellung-bei-retoure-und-status-sperren.md](0014-bestellung-bei-retoure-und-status-sperren.md) |
+| 0015 | Limits und Zwischenspeicher für Open Food Facts | angenommen | 2026-12-27 | [0015-limits-und-cache-der-externen-api.md](0015-limits-und-cache-der-externen-api.md) |

@@ -15,3 +15,6 @@ target/
 .env
 *.private.env.json
 backend/data/
+# Browser-Tests
+test-results/
+playwright-report/

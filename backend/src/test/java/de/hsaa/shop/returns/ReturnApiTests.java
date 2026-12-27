@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -128,6 +129,17 @@ class ReturnApiTests {
 				""".formatted(kreatin().getId(), condition);
 	}
 
+	/** Ware prüfen und erstatten. Erst danach kommt sie wieder in den Verkauf. */
+	private void receiveAndRefund(long returnId, String condition) throws Exception {
+		setStatus(returnId, received(condition), 200);
+		setStatus(returnId, "{ \"status\": \"REFUNDED\" }", 200);
+	}
+
+	private Optional<Product> returnedKreatin() {
+		return products.findReturnedGoodsIds("Kreatin Neutral").stream()
+				.findFirst().flatMap(products::findById);
+	}
+
 	// ---- F1 ----
 
 	@Test
@@ -169,6 +181,7 @@ class ReturnApiTests {
 					.contentType(MediaType.APPLICATION_JSON).content(returnJson(orderId, 1)))
 			.andExpect(status().isNotFound());
 		mvc.perform(get("/api/returns/" + returnId).with(markus())).andExpect(status().isNotFound());
+		mvc.perform(get("/api/orders/" + orderId + "/returns").with(markus())).andExpect(status().isNotFound());
 		mvc.perform(get("/api/returns").with(markus())).andExpect(jsonPath("$.totalItems").value(0));
 	}
 
@@ -196,8 +209,10 @@ class ReturnApiTests {
 	void unusedItemsComeBackAsReducedGoods() throws Exception {
 		long returnId = requestReturn(order(null, true), 2);
 		setStatus(returnId, received("UNUSED"), 200);
+		assertTrue(returnedKreatin().isEmpty(), "Vor der Erstattung darf die Ware noch nicht verkauft werden.");
+		setStatus(returnId, "{ \"status\": \"REFUNDED\" }", 200);
 
-		Product twin = products.findFirstByReturnedGoodsTrueAndNameAndSize("Kreatin Neutral", "500 g").orElseThrow();
+		Product twin = returnedKreatin().orElseThrow();
 		assertEquals(2, twin.getStock());
 		assertEquals(new BigDecimal("24.90"), twin.getPrice());
 		assertEquals(new BigDecimal("17.43"), twin.getSalePrice());
@@ -211,17 +226,42 @@ class ReturnApiTests {
 
 	@Test
 	void secondReturnAddsToTheSameReducedProduct() throws Exception {
-		setStatus(requestReturn(order(null, true), 1), received("UNUSED"), 200);
-		setStatus(requestReturn(order(null, true), 2), received("UNUSED"), 200);
-		assertEquals(3, products.findFirstByReturnedGoodsTrueAndNameAndSize("Kreatin Neutral", "500 g")
-				.orElseThrow().getStock());
+		receiveAndRefund(requestReturn(order(null, true), 1), "UNUSED");
+		receiveAndRefund(requestReturn(order(null, true), 2), "UNUSED");
+		assertEquals(3, returnedKreatin().orElseThrow().getStock());
 	}
 
 	@Test
 	void usedItemsAreNotSoldAgain() throws Exception {
 		long returnId = requestReturn(order(null, true), 1);
-		setStatus(returnId, received("USED"), 200);
-		assertTrue(products.findFirstByReturnedGoodsTrueAndNameAndSize("Kreatin Neutral", "500 g").isEmpty());
+		receiveAndRefund(returnId, "USED");
+		assertTrue(returnedKreatin().isEmpty());
+	}
+
+	/** Nach der Prüfung abgelehnt: Die Ware geht an den Kunden zurück, der Shop darf sie nicht verkaufen. */
+	@Test
+	void rejectedAfterInspectionIsNotSoldAgain() throws Exception {
+		long returnId = requestReturn(order(null, true), 1);
+		setStatus(returnId, received("UNUSED"), 200);
+		setStatus(returnId, "{ \"status\": \"REJECTED\" }", 200);
+		assertTrue(returnedKreatin().isEmpty());
+	}
+
+	/** 3 × 24,90 € = 74,70 €, 5 € Rabatt → 69,70 € bezahlt. 2 von 3 Stück zurück → 46,47 €. */
+	@Test
+	void fixedDiscountIsSharedProportionally() throws Exception {
+		long returnId = requestReturn(order("FUENFEURO", true), 2);
+		mvc.perform(get("/api/returns/" + returnId).with(lena()))
+			.andExpect(jsonPath("$.expectedRefund").value(46.47));
+	}
+
+	@Test
+	void customerFiltersReturnsByStatus() throws Exception {
+		requestReturn(order(null, true), 1);
+		mvc.perform(get("/api/returns").param("status", "REQUESTED").with(lena()))
+			.andExpect(jsonPath("$.totalItems").value(1));
+		mvc.perform(get("/api/returns").param("status", "REFUNDED").with(lena()))
+			.andExpect(jsonPath("$.totalItems").value(0));
 	}
 
 	@Test

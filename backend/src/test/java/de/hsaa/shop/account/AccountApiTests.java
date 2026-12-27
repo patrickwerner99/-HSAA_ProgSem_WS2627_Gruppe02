@@ -45,6 +45,9 @@ class AccountApiTests {
 	private ProductRepository products;
 
 	@Autowired
+	private SavedAddressRepository addresses;
+
+	@Autowired
 	private PasswordEncoder passwordEncoder;
 
 	private MockMvc mvc;
@@ -142,6 +145,57 @@ class AccountApiTests {
 					.content("{ \"currentPassword\": \"geheim1234\", \"newPassword\": \"kurz\" }"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors[0].field").value("newPassword"));
+	}
+
+	/** 40 Umlaute sind 40 Zeichen, aber 80 Bytes. BCrypt kann nur 72 Bytes. */
+	@Test
+	void tooManyBytesInThePasswordIsAFieldErrorNotAServerError() throws Exception {
+		mvc.perform(put("/api/account/password").with(lena())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{ \"currentPassword\": \"geheim1234\", \"newPassword\": \"" + "ä".repeat(40) + "\" }"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[0].field").value("newPassword"));
+	}
+
+	// ---- Konto löschen (0028) ----
+
+	private void deleteAccount(RequestPostProcessor who, String password, int expected) throws Exception {
+		mvc.perform(delete("/api/account").with(who)
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{ \"currentPassword\": \"" + password + "\" }"))
+			.andExpect(status().is(expected));
+	}
+
+	@Test
+	void deletedAccountIsAnonymizedAndCannotLogIn() throws Exception {
+		AppUser lena = users.findByEmail("lena@example.de").orElseThrow();
+		addAddress(lena(), address("Zuhause", "Beethovenstraße 1"));
+		deleteAccount(lena(), "falsch", 400);
+		deleteAccount(lena(), "geheim1234", 204);
+
+		assertTrue(users.findByEmail("lena@example.de").isEmpty());
+		assertEquals("Gelöschtes Konto", lena.getName());
+		assertEquals(0, addresses.countByOwnerId(lena.getId()));
+		mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+					.content("{ \"email\": \"lena@example.de\", \"password\": \"geheim1234\" }"))
+			.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void accountWithAnOpenOrderCannotBeDeleted() throws Exception {
+		long home = addAddress(lena(), address("Zuhause", "Beethovenstraße 1"));
+		mvc.perform(post("/api/orders").with(lena())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{ \"items\": [ { \"productId\": %d, \"quantity\": 1 } ], \"addressId\": %d }"
+							.formatted(products.findAll().getFirst().getId(), home)))
+			.andExpect(status().isCreated());
+		deleteAccount(lena(), "geheim1234", 409);
+		assertTrue(users.findByEmail("lena@example.de").isPresent());
+	}
+
+	@Test
+	void adminAccountCannotBeDeleted() throws Exception {
+		deleteAccount(user("admin@hyrox-shop.local").roles("ADMIN"), "test-admin-passwort", 403);
 	}
 
 	// ---- E2: Adressen ----

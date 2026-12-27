@@ -1,13 +1,13 @@
 import { CurrencyPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router, RouterLink } from '@angular/router';
-import { Observable, catchError, forkJoin, map, of, throwError } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, tap, throwError } from 'rxjs';
 import { AccountService } from '../../api/account.service';
 import { AuthService } from '../../api/auth.service';
 import {
@@ -120,6 +120,11 @@ export class CartPage {
 
   // ---- Rabattcode (G2) ----
   protected readonly codeInput = new FormControl('', { nonNullable: true });
+  /**
+   * Gruppe für das <form>. Ohne [formGroup] fängt Angular das Absenden nicht ab: Der Browser würde beim
+   * Klick auf „Einlösen“ die Seite neu laden, und applyCode() liefe nie (Fehler aus Review 3).
+   */
+  protected readonly codeForm = new FormGroup({ code: this.codeInput });
   /** Eingelöster und geprüfter Code; verbindlich rechnet das Backend beim Bestellen. */
   protected readonly discount = signal<DiscountCheck | null>(null);
   protected readonly codeError = signal<string | null>(null);
@@ -127,7 +132,13 @@ export class CartPage {
   /** Nur zur Anzeige, gerundet wie im Backend (kaufmännisch auf Cent). */
   protected readonly discountAmount = computed(() => {
     const discount = this.discount();
-    return discount ? Math.round(this.total() * discount.percent) / 100 : 0;
+    if (!discount) {
+      return 0;
+    }
+    // Fester Betrag: höchstens so viel, wie im Warenkorb liegt. Sonst Prozent.
+    return discount.amount !== null
+      ? Math.min(discount.amount, this.total())
+      : Math.round(this.total() * (discount.percent ?? 0)) / 100;
   });
   protected readonly totalAfterDiscount = computed(() => this.total() - this.discountAmount());
 
@@ -217,6 +228,11 @@ export class CartPage {
       this.router.navigate(['/anmelden'], { queryParams: { zurueck: '/warenkorb' } });
       return;
     }
+    if (this.codeInput.value.trim() && !this.discount()) {
+      // Sonst würde der Kunde ohne den Rabatt bestellen, den er gerade eingetippt hat.
+      this.codeError.set('Bitte löse den Rabattcode zuerst ein oder leere das Feld.');
+      return;
+    }
     const useNew = this.selectedAddress() === 'neu';
     if (useNew && this.address.invalid) {
       this.address.markAllAsTouched();
@@ -233,7 +249,8 @@ export class CartPage {
 
   /**
    * Welche Adresse geht mit? Gespeicherte Adresse → nur ihre ID. Neue Adresse → entweder vorher im
-   * Konto speichern (dann ID) oder direkt mitschicken.
+   * Konto speichern (dann ID) oder direkt mitschicken. Nach dem Speichern ist sie gleich ausgewählt:
+   * Scheitert danach das Bestellen, wird sie beim nächsten Versuch nicht noch einmal angelegt.
    */
   private chosenAddress(): Observable<AddressChoice> {
     const selected = this.selectedAddress();
@@ -242,9 +259,13 @@ export class CartPage {
     }
     const value = addressValue(this.address);
     if (this.saveNewAddress.value && this.savedAddresses().length < 10) {
-      return this.account
-        .addAddress({ ...value, label: null })
-        .pipe(map((saved) => ({ addressId: saved.id })));
+      return this.account.addAddress({ ...value, label: null }).pipe(
+        tap((saved) => {
+          this.savedAddresses.update((list) => [...list, saved]);
+          this.selectedAddress.set(saved.id);
+        }),
+        map((saved) => ({ addressId: saved.id })),
+      );
     }
     return of({ deliveryAddress: value });
   }

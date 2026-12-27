@@ -80,7 +80,10 @@
           </tr>
           <tr>
             <th scope="row" colspan="3">
-              Rabattcode {{ order.discountCode }} (−{{ order.discountPercent }} %)
+              Rabattcode {{ order.discountCode }}
+              @if (order.discountPercent !== null) {
+                (−{{ order.discountPercent }} %)
+              }
             </th>
             <td class="num">−{{ order.discountAmount | currency }}</td>
           </tr>
@@ -169,7 +172,7 @@
                     min="0"
                     [max]="returnable()[line.productId]"
                     [value]="returnQuantities()[line.productId] ?? 0"
-                    (input)="setReturnQuantity(line.productId, $any($event.target).value)"
+                    (change)="setReturnQuantity(line.productId, $any($event.target))"
                   />
                   von {{ returnable()[line.productId] }} × {{ line.productName }}
                 </label>

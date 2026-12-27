@@ -112,3 +112,11 @@ form {
 .delete {
   color: var(--stock-out);
 }
+
+.delete-account {
+  margin-top: 1.25rem;
+}
+
+.delete-account form {
+  max-width: 24rem;
+}

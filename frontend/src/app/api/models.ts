@@ -56,7 +56,7 @@ export interface Nutrition {
   stale: boolean;
 }
 
-/** Sale setzen (G1): Preis und Zeitraum, beide Tage zählen mit (yyyy-MM-dd). */
+/** Sale setzen (G1): Preis und Zeitraum mit Uhrzeit, z. B. "2026-12-01T18:00" (deutsche Zeit). */
 export interface SaleInput {
   salePrice: number;
   from: string;
@@ -67,7 +67,9 @@ export interface SaleInput {
 export interface DiscountCode {
   id: number;
   code: string;
-  percent: number;
+  /** Prozent oder fester Betrag in Euro; das andere ist null. */
+  percent: number | null;
+  amount: number | null;
   validFrom: string;
   validUntil: string;
   maxUses: number | null;
@@ -78,7 +80,8 @@ export interface DiscountCode {
 
 export interface DiscountCodeInput {
   code: string;
-  percent: number;
+  percent: number | null;
+  amount: number | null;
   validFrom: string;
   validUntil: string;
   maxUses: number | null;
@@ -87,7 +90,8 @@ export interface DiscountCodeInput {
 /** Antwort beim Prüfen eines Codes im Warenkorb. */
 export interface DiscountCheck {
   code: string;
-  percent: number;
+  percent: number | null;
+  amount: number | null;
   validUntil: string;
 }
 
@@ -185,6 +189,7 @@ export interface Order {
   /** Summe der Positionen vor Rabatt; total ist schon abzüglich Rabatt (G2). */
   subtotal: number;
   discountCode: string | null;
+  /** null auch bei einem Code mit festem Betrag */
   discountPercent: number | null;
   discountAmount: number | null;
 }

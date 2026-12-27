@@ -11,8 +11,9 @@ import java.util.List;
  *     └─────────────┴──▶ REJECTED
  * </pre>
  *
- * REQUESTED: Kunde hat die Retoure angemeldet. RECEIVED: Ware ist da und geprüft, originalverschlossene Teile
- * sind wieder im Verkauf (F2). REFUNDED: Geld ist erstattet. REJECTED: abgelehnt, z. B. Ware kam nie an.
+ * REQUESTED: Kunde hat die Retoure angemeldet. RECEIVED: Ware ist da und geprüft. REFUNDED: Geld ist erstattet,
+ * die Ware gehört wieder dem Shop und originalverschlossene Teile gehen zurück in den Verkauf (F2).
+ * REJECTED: abgelehnt, z. B. Ware kam nie an oder war geöffnet. Sie kommt nicht in den Verkauf.
  */
 public enum ReturnStatus {
 

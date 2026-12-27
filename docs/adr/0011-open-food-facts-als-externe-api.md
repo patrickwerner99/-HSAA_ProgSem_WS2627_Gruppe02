@@ -6,6 +6,8 @@ decision-makers: "Gruppe 02"
 
 # Open Food Facts als externe API für Nährwerte
 
+> Ergänzt durch [ADR-0015](0015-limits-und-cache-der-externen-api.md): Limits, Dauer des Zwischenspeichers, Pause nach Fehlern.
+
 ## Kontext und Problembeschreibung
 
 H1 verlangt Inhalte aus mindestens einer externen API, die zum Shop passen. Welche API nutzen wir?

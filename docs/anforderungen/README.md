@@ -29,3 +29,4 @@
 | 0025 | Retoure anmelden und Stand verfolgen | Must | Sprint 3 | erfüllt | [0025-retoure-anmelden.md](0025-retoure-anmelden.md) |
 | 0026 | Retouren bearbeiten, originalverschlossene Ware reduziert verkaufen | Must | Sprint 3 | erfüllt | [0026-retouren-bearbeiten.md](0026-retouren-bearbeiten.md) |
 | 0027 | Nährwerte aus Open Food Facts (externe API) | Must | Sprint 3 | erfüllt | [0027-naehrwerte-externe-api.md](0027-naehrwerte-externe-api.md) |
+| 0028 | Konto löschen | Must | Sprint 3 | erfüllt | [0028-konto-loeschen.md](0028-konto-loeschen.md) |
