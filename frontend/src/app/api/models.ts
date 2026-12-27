@@ -186,12 +186,14 @@ export interface Order {
   lines: OrderLine[];
   /** Was der aktuelle Nutzer als Nächstes setzen darf; rechnet das Backend aus. */
   allowedNextStatuses: OrderStatus[];
-  /** Summe der Positionen vor Rabatt; total ist schon abzüglich Rabatt (G2). */
+  /** Summe der Positionen. total = subtotal − Rabatt + Versand (G2, J1). */
   subtotal: number;
   discountCode: string | null;
   /** null auch bei einem Code mit festem Betrag */
   discountPercent: number | null;
   discountAmount: number | null;
+  /** Versandkosten beim Bestellen, 0 = kostenlos (J1) */
+  shippingCost: number;
 }
 
 /** Was beim Bestellen geschickt wird: nur Produkt und Menge, nie ein Preis (B3). */
@@ -251,4 +253,68 @@ export interface ReturnUpdate {
   status: ReturnStatus;
   conditions?: { productId: number; condition: ItemCondition }[];
   note?: string;
+}
+
+// ---- Sprint 4: Versand, Bewertungen, Auswertung, Merkliste ----
+
+/** Versandkosten (J1). Ab `freeFrom` Euro Warenwert (nach Rabatt) ist der Versand kostenlos. */
+export interface Shipping {
+  cost: number;
+  freeFrom: number;
+}
+
+/** NEW = noch nicht geprüft, aber sichtbar. HIDDEN = ausgeblendet, zählt nicht mit (K2). */
+export type ReviewStatus = 'NEW' | 'APPROVED' | 'HIDDEN';
+
+/** Bewertung, wie sie alle sehen (K1). `author` ist gekürzt, z. B. „Lena M.“. */
+export interface PublicReview {
+  id: number;
+  author: string;
+  stars: number;
+  text: string | null;
+  writtenAt: string;
+}
+
+export interface ProductReviews {
+  /** null, solange es keine sichtbare Bewertung gibt */
+  average: number | null;
+  reviews: PageResponse<PublicReview>;
+}
+
+/** Eigene Bewertung und ob ich dieses Produkt bewerten darf. */
+export interface MyReview {
+  allowed: boolean;
+  stars: number | null;
+  text: string | null;
+  hidden: boolean;
+}
+
+/** Bewertung in der Pflege, mit Produkt und Kunde. */
+export interface AdminReview {
+  id: number;
+  productId: number;
+  productName: string;
+  customerName: string;
+  stars: number;
+  text: string | null;
+  writtenAt: string;
+  status: ReviewStatus;
+}
+
+/** Umsatz und Anzahl für einen Zeitraum (L1), ohne stornierte Bestellungen. */
+export interface SalesReport {
+  from: string;
+  to: string;
+  orderCount: number;
+  revenue: number;
+  /** davon über Retouren erstattet */
+  refunded: number;
+}
+
+/** Gemerktes Produkt (M1). `cheaperBy` = Ersparnis gegenüber dem Preis beim Merken, sonst 0. */
+export interface WishlistEntry {
+  product: Product;
+  addedAt: string;
+  priceWhenAdded: number;
+  cheaperBy: number;
 }

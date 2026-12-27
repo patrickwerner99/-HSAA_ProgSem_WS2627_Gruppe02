@@ -1,19 +1,31 @@
 import { CurrencyPipe, DatePipe, DecimalPipe, Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
+import { AuthService } from '../../api/auth.service';
 import { Nutrition, Product } from '../../api/models';
 import { ProductService } from '../../api/product.service';
+import { WishlistService } from '../../api/wishlist.service';
 import { CartService, MAX_QUANTITY } from '../../shared/cart.service';
 import { userMessage } from '../../shared/errors';
 import { FallbackImageDirective } from '../../shared/fallback-image.directive';
 import { PLACEHOLDER_IMAGE, stockView } from '../../shared/format';
 import { formLabel } from '../../shared/product-form';
 import { NotifyService } from '../../shared/notify.service';
+import { ProductReviews } from './product-reviews';
 
 /** Detailseite /produkte/:id mit Bestand und "In den Warenkorb" (docs/anforderungen/0002, 0008). */
 @Component({
@@ -26,6 +38,7 @@ import { NotifyService } from '../../shared/notify.service';
     MatButtonModule,
     MatProgressSpinnerModule,
     FallbackImageDirective,
+    ProductReviews,
   ],
   templateUrl: './product-detail.html',
   styleUrl: './product-detail.css',
@@ -37,6 +50,8 @@ export class ProductDetailPage {
   private readonly cart = inject(CartService);
   private readonly notify = inject(NotifyService);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+  private readonly wishlist = inject(WishlistService);
 
   /** Kommt aus der URL /produkte/:id (withComponentInputBinding). */
   readonly id = input.required<string>();
@@ -70,12 +85,26 @@ export class ProductDetailPage {
     return product ? Math.max(0, Math.min(product.stock, MAX_QUANTITY) - this.inCart()) : 0;
   });
 
+  /** Steht das Produkt auf meiner Merkliste? (M1) */
+  protected readonly remembered = signal(false);
+  protected readonly savingWish = signal(false);
+
   private request?: Subscription;
   private sizesRequest?: Subscription;
   private nutritionRequest?: Subscription;
 
   constructor() {
-    effect(() => this.load(this.id()));
+    effect(() => {
+      const id = this.id();
+      untracked(() => this.load(id));
+    });
+    effect(() => {
+      const product = this.product();
+      this.remembered.set(false);
+      if (product && this.auth.loggedIn()) {
+        untracked(() => this.loadRemembered(product.id));
+      }
+    });
     inject(DestroyRef).onDestroy(() => {
       this.request?.unsubscribe();
       this.sizesRequest?.unsubscribe();
@@ -99,6 +128,43 @@ export class ProductDetailPage {
       .success(`${quantity} × „${product.name}“ im Warenkorb`, 'Zum Warenkorb')
       .onAction()
       .subscribe(() => this.router.navigate(['/warenkorb']));
+  }
+
+  /** Merken oder wieder entfernen (M1). Gäste melden sich zuerst an und landen danach wieder hier. */
+  protected toggleRemembered(): void {
+    const product = this.product();
+    if (!product || this.savingWish()) {
+      return;
+    }
+    if (!this.auth.loggedIn()) {
+      this.router.navigate(['/anmelden'], { queryParams: { zurueck: `/produkte/${product.id}` } });
+      return;
+    }
+    const remember = !this.remembered();
+    this.savingWish.set(true);
+    const request = remember ? this.wishlist.add(product.id) : this.wishlist.remove(product.id);
+    request.subscribe({
+      next: () => {
+        this.savingWish.set(false);
+        this.remembered.set(remember);
+        this.notify.success(remember ? 'Auf deiner Merkliste' : 'Von der Merkliste entfernt');
+      },
+      error: (error) => {
+        this.savingWish.set(false);
+        this.notify.error(userMessage(error));
+      },
+    });
+  }
+
+  private loadRemembered(productId: number): void {
+    this.wishlist.list().subscribe({
+      next: (entries) => {
+        if (this.product()?.id === productId) {
+          this.remembered.set(entries.some((entry) => entry.product.id === productId));
+        }
+      },
+      error: () => undefined, // Merken geht trotzdem, nur die Anzeige fehlt.
+    });
   }
 
   protected retry(): void {

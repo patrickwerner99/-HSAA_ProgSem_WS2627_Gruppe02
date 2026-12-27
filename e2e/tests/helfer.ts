@@ -70,6 +70,40 @@ export async function zustellen(
   admin: APIRequestContext,
   bestellung: number,
 ): Promise<void> {
+  await adminApi(admin);
+  for (const status of ["PROCESSING", "SHIPPED", "DELIVERED"]) {
+    const antwort = await admin.patch(`/api/orders/${bestellung}`, {
+      data: { status },
+    });
+    expect(antwort.status()).toBe(200);
+  }
+}
+
+/** Aktueller Bestand, wie ihn der Shop anzeigt. */
+export async function bestand(page: Page, produkt: number): Promise<number> {
+  return (await (await page.request.get(`/api/products/${produkt}`)).json())
+    .stock;
+}
+
+/** Aus dem gefüllten Warenkorb bestellen. Liefert die Bestellnummer von der Bestellseite. */
+export async function bestellen(page: Page): Promise<number> {
+  await page.goto("/warenkorb");
+  // Nur beim ersten Mal gibt es noch keine gespeicherte Adresse.
+  await expect(
+    page.getByRole("heading", { name: "Lieferadresse" }),
+  ).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  if (await page.getByLabel("Name des Empfängers").isVisible()) {
+    await adresseAusfuellen(page);
+  }
+  await page.getByRole("button", { name: "Jetzt bestellen" }).click();
+  await expect(
+    page.getByRole("heading", { name: /Bestellung #/ }),
+  ).toBeVisible();
+  return Number(page.url().split("/").pop());
+}
+
+export async function adminApi(admin: APIRequestContext): Promise<void> {
   const login = await admin.post("/api/auth/login", {
     data: { email: "admin@hyrox-shop.local", password: ADMIN_PASSWORT },
   });
@@ -77,10 +111,4 @@ export async function zustellen(
     login.status(),
     "Admin-Anmeldung: Ist ADMIN_PASSWORD richtig gesetzt?",
   ).toBe(200);
-  for (const status of ["PROCESSING", "SHIPPED", "DELIVERED"]) {
-    const antwort = await admin.patch(`/api/orders/${bestellung}`, {
-      data: { status },
-    });
-    expect(antwort.status()).toBe(200);
-  }
 }

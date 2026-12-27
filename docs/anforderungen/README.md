@@ -30,3 +30,11 @@
 | 0026 | Retouren bearbeiten, originalverschlossene Ware reduziert verkaufen | Must | Sprint 3 | erfüllt | [0026-retouren-bearbeiten.md](0026-retouren-bearbeiten.md) |
 | 0027 | Nährwerte aus Open Food Facts (externe API) | Must | Sprint 3 | erfüllt | [0027-naehrwerte-externe-api.md](0027-naehrwerte-externe-api.md) |
 | 0028 | Konto löschen | Must | Sprint 3 | erfüllt | [0028-konto-loeschen.md](0028-konto-loeschen.md) |
+| 0029 | Bestellung stornieren, bis sie versendet ist | Must | Sprint 4 | erfüllt | [0029-bestellung-stornieren.md](0029-bestellung-stornieren.md) |
+| 0030 | Frühere Bestellung nochmal bestellen | Must | Sprint 4 | erfüllt | [0030-nochmal-bestellen.md](0030-nochmal-bestellen.md) |
+| 0031 | Versandkosten, ab einem Bestellwert kostenlos | Must | Sprint 4 | erfüllt | [0031-versandkosten.md](0031-versandkosten.md) |
+| 0032 | Gekaufte Produkte bewerten | Must | Sprint 4 | erfüllt | [0032-produkte-bewerten.md](0032-produkte-bewerten.md) |
+| 0033 | Bewertungen prüfen und ausblenden | Must | Sprint 4 | erfüllt | [0033-bewertungen-pruefen.md](0033-bewertungen-pruefen.md) |
+| 0034 | Umsatz und Bestellungen für einen Zeitraum | Must | Sprint 4 | erfüllt | [0034-umsatz-uebersicht.md](0034-umsatz-uebersicht.md) |
+| 0035 | Merkliste mit Preisvergleich (eigenes Feature) | Must | Sprint 4 | erfüllt | [0035-merkliste.md](0035-merkliste.md) |
+| 0036 | Nur eigene Daten, Tests für die wichtigsten Wege | Must | Sprint 4 | erfüllt | [0036-nur-eigene-daten.md](0036-nur-eigene-daten.md) |

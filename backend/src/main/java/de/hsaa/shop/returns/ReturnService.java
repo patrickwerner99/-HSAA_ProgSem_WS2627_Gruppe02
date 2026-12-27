@@ -255,14 +255,15 @@ public class ReturnService {
 	/**
 	 * Erstattet wird, was der Kunde bezahlt hat: Preise aus der Bestellung, abzüglich Rabattcode (G2).
 	 * Der Rabatt wird anteilig verteilt, das passt für Prozent und für feste Beträge. Beispiel: Zwischensumme
-	 * 50 €, 5 € Rabatt, Ware für 20 € kommt zurück → 20 × 45 / 50 = 18 €.
+	 * 50 €, 5 € Rabatt, Ware für 20 € kommt zurück → 20 × 45 / 50 = 18 €. Versandkosten erstatten wir bei
+	 * einer Retoure nicht (0031), nur beim Stornieren.
 	 */
 	static BigDecimal refundFor(ProductReturn productReturn) {
 		BigDecimal sum = productReturn.getLines().stream()
 				.map(ReturnLine::getLineTotal)
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
 		ShopOrder order = productReturn.getOrder();
-		return sum.multiply(order.getTotal()).divide(order.getSubtotal(), 2, RoundingMode.HALF_UP);
+		return sum.multiply(order.getGoodsTotal()).divide(order.getSubtotal(), 2, RoundingMode.HALF_UP);
 	}
 
 	/** Fremde Retouren sehen für Kunden aus wie nicht vorhanden (wie bei Bestellungen). */

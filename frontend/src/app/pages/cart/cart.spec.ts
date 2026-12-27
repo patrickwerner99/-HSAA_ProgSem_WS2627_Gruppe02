@@ -76,6 +76,7 @@ describe('CartPage', () => {
 
     fixture = TestBed.createComponent(CartPage);
     http.expectOne('/api/products/1').flush(product(1));
+    http.expectOne('/api/shipping').flush(shipping);
     await fixture.whenStable();
     if (loggedIn) {
       // Gespeicherte Adressen (E2); ohne welche: Vorbelegung aus der letzten Bestellung (0017)
@@ -97,7 +98,9 @@ describe('CartPage', () => {
 
   let lastOrders: unknown[] = [];
   let savedAddresses: unknown[] = [];
+  let shipping: { cost: number; freeFrom: number };
   beforeEach(() => {
+    shipping = { cost: 4.9, freeFrom: 50 };
     lastOrders = [];
     savedAddresses = [];
   });
@@ -148,7 +151,7 @@ describe('CartPage', () => {
     expect(cart.count()).toBe(2);
   });
 
-  it('schickt beim Bestellen nur ID, Menge und Lieferadresse, keinen Preis', async () => {
+  it('schickt beim Bestellen ID, Menge, Lieferadresse und die angezeigte Summe zum Vergleich', async () => {
     await setUp(true);
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     fillAddress();
@@ -158,6 +161,7 @@ describe('CartPage', () => {
     expect(request.request.body).toEqual({
       items: [{ productId: 1, quantity: 2 }],
       deliveryAddress: ADDRESS,
+      expectedTotal: 54.7,
     });
     request.flush({ id: 42 }, { status: 201, statusText: 'Created' });
     expect(cart.count()).toBe(0);
@@ -176,6 +180,7 @@ describe('CartPage', () => {
       { status: 409, statusText: 'Conflict' },
     );
     http.expectOne('/api/products/1').flush(product(1, { stock: 1, stockStatus: 'LOW_STOCK' }));
+    http.expectOne('/api/shipping').flush(shipping);
     await fixture.whenStable();
 
     expect(text()).toContain('Inzwischen hat sich der Bestand geändert');
@@ -233,7 +238,11 @@ describe('CartPage', () => {
 
     orderButton().click();
     const request = http.expectOne('/api/orders');
-    expect(request.request.body).toEqual({ items: [{ productId: 1, quantity: 2 }], addressId: 4 });
+    expect(request.request.body).toEqual({
+      items: [{ productId: 1, quantity: 2 }],
+      addressId: 4,
+      expectedTotal: 54.7,
+    });
   });
 
   it('speichert eine neue Adresse auf Wunsch zuerst im Konto', async () => {
@@ -246,7 +255,11 @@ describe('CartPage', () => {
     expect(save.request.method).toBe('POST');
     save.flush({ id: 9, label: null, standard: true, ...ADDRESS });
     const request = http.expectOne('/api/orders');
-    expect(request.request.body).toEqual({ items: [{ productId: 1, quantity: 2 }], addressId: 9 });
+    expect(request.request.body).toEqual({
+      items: [{ productId: 1, quantity: 2 }],
+      addressId: 9,
+      expectedTotal: 54.7,
+    });
   });
 
   it('löst einen Rabattcode ein, zeigt den Rabatt und schickt den Code mit', async () => {
@@ -259,7 +272,7 @@ describe('CartPage', () => {
     await fixture.whenStable();
 
     expect(text()).toContain('HYROX10');
-    expect(text()).toMatch(/44,82\s€/);
+    expect(text()).toMatch(/Summe\s*49,72\s€/);
 
     fillAddress();
     orderButton().click();
@@ -289,7 +302,7 @@ describe('CartPage', () => {
       .expectOne('/api/discount-codes/FUENFEURO')
       .flush({ code: 'FUENFEURO', percent: null, amount: 5, validUntil: '2026-12-31' });
     await fixture.whenStable();
-    expect(text()).toMatch(/44,80\s€/);
+    expect(text()).toMatch(/Summe\s*49,70\s€/);
 
     cart.set(1, 0);
     expect(fixture.componentInstance['totalAfterDiscount']()).toBe(0);
@@ -322,5 +335,51 @@ describe('CartPage', () => {
     orderButton().click();
     http.expectNone('/api/account/addresses');
     expect(http.expectOne('/api/orders').request.body.addressId).toBe(9);
+  });
+
+  // ---- Versand (Sprint 4, J1) ----
+
+  it('zeigt die Versandkosten vor dem Bestellen, auch ohne Anmeldung', async () => {
+    await setUp(false);
+    expect(text()).toMatch(/Versand\s*4,90\s€/);
+    expect(text()).toMatch(/Noch 0,20\s€, dann ist der Versand kostenlos/);
+    expect(text()).toMatch(/Summe\s*54,70\s€/);
+  });
+
+  it('genau ab der Grenze ist der Versand kostenlos', async () => {
+    shipping = { cost: 4.9, freeFrom: 49.8 };
+    await setUp(false);
+    expect(text()).toMatch(/Versand\s*kostenlos/);
+    expect(text()).toMatch(/Summe\s*49,80\s€/);
+  });
+
+  it('rechnet auf den Cent wie das Backend (24,90 € minus 5 % sind 1,25 € Rabatt)', async () => {
+    await setUp(true);
+    cart.set(1, 1);
+    typeCodeAndClick('FUENF');
+    http
+      .expectOne('/api/discount-codes/FUENF')
+      .flush({ code: 'FUENF', percent: 5, amount: null, validUntil: '2026-12-31' });
+    await fixture.whenStable();
+    expect(text()).toMatch(/−1,25\s€/);
+    expect(text()).toMatch(/Summe\s*28,55\s€/);
+  });
+
+  it('zeigt nach einer Preisänderung die neue Summe und bestellt nicht still weiter', async () => {
+    await setUp(true);
+    fillAddress();
+    orderButton().click();
+    http
+      .expectOne('/api/orders')
+      .flush(
+        { status: 409, detail: 'Inzwischen hat sich ein Preis geändert.' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    http.expectOne('/api/products/1').flush(product(1, { price: 20 }));
+    http.expectOne('/api/shipping').flush(shipping);
+    await fixture.whenStable();
+    expect(text()).toContain('Inzwischen hat sich ein Preis geändert.');
+    expect(text()).toMatch(/Summe\s*44,90\s€/);
+    expect(cart.count()).toBe(2);
   });
 });

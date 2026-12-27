@@ -30,6 +30,12 @@ export function priceForInput(price: number): string {
   return price.toFixed(2).replace('.', ',');
 }
 
+/** Ein Tag als yyyy-MM-dd (für <input type="date"> und die API), in der Zeitzone des Browsers. */
+export function isoDate(date = new Date()): string {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
+
 /** Bestand muss eine ganze Zahl ab 0 sein. Ungültig → null. */
 export function parseStock(input: string | number | null | undefined): number | null {
   if (input == null) {

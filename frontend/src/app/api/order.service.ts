@@ -14,17 +14,20 @@ export class OrderService {
 
   /**
    * Bestellen mit Lieferadresse: entweder eine gespeicherte Adresse aus dem Konto (addressId, E2)
-   * oder eine neu eingegebene (deliveryAddress, 0017). Preise schickt der Browser nie mit (B3).
+   * oder eine neu eingegebene (deliveryAddress, 0017). Preise rechnet allein das Backend (B3).
    */
   place(
     items: OrderItem[],
     address: AddressChoice,
-    discountCode?: string | null,
+    discountCode: string | null,
+    /** Die angezeigte Summe. Das Backend vergleicht sie nur mit seiner eigenen (J1). */
+    expectedTotal: number,
   ): Observable<Order> {
     return this.http.post<Order>('/api/orders', {
       items,
       ...address,
       ...(discountCode ? { discountCode } : {}),
+      expectedTotal,
     });
   }
 

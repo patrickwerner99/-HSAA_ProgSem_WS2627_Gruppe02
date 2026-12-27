@@ -44,6 +44,8 @@ public class SecurityConfig {
 			.authorizeHttpRequests(auth -> auth
 				.requestMatchers("/error", "/api/health").permitAll()
 				.requestMatchers("/api/auth/**").permitAll()
+				// Eigene Bewertung (K1): muss vor den Produkt-Regeln stehen, die erste passende Regel gewinnt.
+				.requestMatchers("/api/products/*/reviews/mine").authenticated()
 				.requestMatchers(HttpMethod.GET, "/api/products", "/api/products/**").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/categories", "/api/categories/**").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/images/**").permitAll()
@@ -54,6 +56,10 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.GET, "/api/discount-codes").hasRole("ADMIN")
 				.requestMatchers(HttpMethod.GET, "/api/discount-codes/*").authenticated()
 				.requestMatchers("/api/discount-codes", "/api/discount-codes/**").hasRole("ADMIN")
+				// Sprint 4: Versandkosten lesen alle, festlegen, Bewertungen prüfen und Auswertung nur Admin.
+				.requestMatchers(HttpMethod.GET, "/api/shipping").permitAll()
+				.requestMatchers("/api/shipping", "/api/reviews", "/api/reviews/**", "/api/reports/**").hasRole("ADMIN")
+				// Konto, Retouren, Merkliste: angemeldet; dass es nur die eigenen Daten sind, prüfen die Services.
 				.anyRequest().authenticated())
 			.exceptionHandling(errors -> errors
 				.authenticationEntryPoint((request, response, ex) -> writeProblem(response, 401,

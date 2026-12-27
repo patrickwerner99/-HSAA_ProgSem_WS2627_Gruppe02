@@ -48,6 +48,12 @@ export const routes: Routes = [
     title: 'Meine Retouren | Hyrox-Shop',
   },
   {
+    path: 'merkliste',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/wishlist/wishlist').then((m) => m.WishlistPage),
+    title: 'Merkliste | Hyrox-Shop',
+  },
+  {
     path: 'konto',
     canActivate: [authGuard],
     loadComponent: () =>

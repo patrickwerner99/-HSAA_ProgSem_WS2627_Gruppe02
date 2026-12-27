@@ -149,3 +149,24 @@ tfoot td {
   color: var(--stock-out);
   font-weight: 600;
 }
+
+tfoot .sub th,
+tfoot .sub td {
+  padding-block: 0.3rem;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.review-link {
+  margin-left: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.reorder p {
+  margin: 0.5rem 0 0;
+}
+
+.reorder .problem {
+  color: var(--stock-low);
+  font-weight: 600;
+}

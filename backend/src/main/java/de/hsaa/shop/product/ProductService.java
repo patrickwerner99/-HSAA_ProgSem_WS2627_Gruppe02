@@ -16,6 +16,8 @@ import de.hsaa.shop.common.InvalidFieldException;
 import de.hsaa.shop.common.NotFoundException;
 import de.hsaa.shop.common.ShopTime;
 import de.hsaa.shop.common.PageResponse;
+import de.hsaa.shop.review.ReviewRepository;
+import de.hsaa.shop.wishlist.WishlistRepository;
 
 /** Geschäftslogik für Produkte: Suche mit Nachladen, Anlegen, Ändern (ganz oder einzeln), Löschen. */
 @Service
@@ -28,10 +30,15 @@ public class ProductService {
 
 	private final ProductRepository products;  //products= das Repository für Produkte
 	private final CategoryRepository categories;
+	private final ReviewRepository reviews;
+	private final WishlistRepository wishlists;
 
-	public ProductService(ProductRepository products, CategoryRepository categories) {
+	public ProductService(ProductRepository products, CategoryRepository categories, ReviewRepository reviews,
+			WishlistRepository wishlists) {
 		this.products = products;
 		this.categories = categories;
+		this.reviews = reviews;
+		this.wishlists = wishlists;
 	}
 
 	/**
@@ -175,8 +182,12 @@ public class ProductService {
 		return ProductResponse.from(product);
 	}
 
+	/** Mit dem Produkt verschwinden seine Bewertungen und Merklisten-Einträge. Bestellungen bleiben (E3). */
 	public void delete(Long id) {
-		products.delete(load(id));
+		Product product = load(id);
+		reviews.deleteByProductId(id);
+		wishlists.deleteByProductId(id);
+		products.delete(product);
 	}
 
 	/** Für die Nährwerte (H1): Barcode des Produkts, 404 wenn es das Produkt nicht gibt. */

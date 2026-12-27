@@ -145,19 +145,28 @@
         <p class="code-error" role="alert">{{ message }}</p>
       }
     </div>
+    <p class="sub">
+      <span>Zwischensumme</span>
+      <span>{{ total() | currency }}</span>
+    </p>
     @if (discount()) {
-      <p class="sub">
-        <span>Zwischensumme</span>
-        <span>{{ total() | currency }}</span>
-      </p>
       <p class="sub">
         <span>Rabatt</span>
         <span>−{{ discountAmount() | currency }}</span>
       </p>
     }
+    <p class="sub">
+      <span>Versand</span>
+      <span>{{ shippingCost() > 0 ? (shippingCost() | currency) : 'kostenlos' }}</span>
+    </p>
+    @if (shippingCost() > 0) {
+      <p class="hint">
+        Noch {{ missingForFreeShipping() | currency }}, dann ist der Versand kostenlos.
+      </p>
+    }
     <p class="sum">
       <span>Summe</span>
-      <strong>{{ totalAfterDiscount() | currency }}</strong>
+      <strong>{{ grandTotal() | currency }}</strong>
     </p>
     <p class="hint">Keine echte Zahlung – es ist ein Studienprojekt.</p>
     @if (hasProblems()) {

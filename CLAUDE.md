@@ -56,19 +56,26 @@ browser ──▶ nginx :80 ──▶ index.html + hashed JS/CSS + /images/*.svg
   (`findAllByIdForUpdate`, ADR-0006), checks stock for all lines, then decrements (all or nothing → 409 with `items`).
 - **Order status:** RECEIVED → PROCESSING → SHIPPED → DELIVERED, CANCELLED from RECEIVED/PROCESSING
   (restores stock). Transitions live only in `OrderStatus.next()`; the API returns
-  `allowedNextStatuses` per viewer and the UI just renders them. Customers may only cancel while RECEIVED.
+  `allowedNextStatuses` per viewer and the UI just renders them. Customers may cancel until SHIPPED (0029).
 - **Forms:** every `<form (ngSubmit)>` needs `[formGroup]`. Without it the browser submits the form itself and
   reloads the page. Tests must click the button, never call the component method directly.
 - **Locks (ADR-0006, ADR-0014):** stock, discount code, order (return/status) and return (refund) are loaded with
   `...ForUpdate`. Isolation is READ COMMITTED, otherwise a waiting transaction reads old data.
 - **Discount codes:** `percent` or `amount`, never both; one use per customer; cancelling gives the use back.
+- **Order total:** lines − discount + shipping. `applyShipping` comes last, the free-shipping limit counts after the discount (0031).
+  Refunds use `getGoodsTotal()`, never `getTotal()`. The client sends `expectedTotal`; a mismatch is 409.
+- **Reviews (ADR-0016):** only after a DELIVERED order, one per customer and product, visible at once; `HIDDEN` never counts.
+- **Wishlist (ADR-0017):** server side, stores the price when added. Deleting a product or account must clean it up.
+- **Session:** holds the account ID (`Authentication.details`), not the e-mail. Use `CurrentUser`.
+- **Customer data (R1):** every new endpoint with customer data needs a test in `CustomerDataTests`.
+- **Angular `effect`:** wrap loading in `untracked()`, otherwise the effect depends on what `load()` reads and loops.
 - **URLs = state (C2):** every view's filters are query params (`q`, `kategorie`, `sort`,
   `verfuegbar`, `status`, `seite`); admin tabs are `/pflege/:reiter`. Invalid values fall back to defaults.
 - Every endpoint must appear in `http/api.http` with a success and an error case (N2).
 
 ## Conventions
 
-**Backend** (`de.hsaa.shop`, packages by feature: `product`, `category`, `account`, `security`, `order`, `image`, `common`, `sampledata`)
+**Backend** (`de.hsaa.shop`, packages by feature: `product`, `category`, `account`, `security`, `order`, `discount`, `returns`, `shipping`, `review`, `wishlist`, `report`, `nutrition`, `image`, `common`, `sampledata`)
 
 - Entities are plain JPA classes; API in/out are Java `record`s (`ProductRequest`,
   `ProductPatch`, `ProductResponse`, …). No Lombok. Never return an entity from a controller.

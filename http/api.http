@@ -657,7 +657,10 @@ Content-Type: application/json
         client.assert(response.status === 201, "Status " + response.status);
         client.assert(response.body.deliveryAddress.street === "Anton-Huber-Straße 25", JSON.stringify(response.body.deliveryAddress));
         client.assert(response.body.discountPercent === 10, JSON.stringify(response.body));
-        client.assert(response.body.total < response.body.subtotal, "kein Rabatt abgezogen");
+        // Summe = Ware − Rabatt + Versand (0031)
+        const total = response.body.subtotal - response.body.discountAmount + response.body.shippingCost;
+        client.assert(response.body.discountAmount > 0, "kein Rabatt abgezogen");
+        client.assert(Math.abs(response.body.total - total) < 0.005, "Summe " + response.body.total);
     });
     client.global.set("discountOrderId", response.body.id);
 %}
@@ -775,6 +778,141 @@ GET {{host}}/api/orders/999999/returns
 
 > {%
     client.test("404", () => client.assert(response.status === 404, "Status " + response.status));
+%}
+
+########################################################################################
+# Sprint 4 als Kunde: Versand, Bewertungen, Merkliste – J1, K1, M1, 0031, 0032, 0035
+########################################################################################
+
+### Versandkosten – erwartet 200
+GET {{host}}/api/shipping
+
+> {%
+    client.test("200", () => {
+        client.assert(response.status === 200, "Status " + response.status);
+        client.assert(response.body.cost >= 0 && response.body.freeFrom >= 0, JSON.stringify(response.body));
+    });
+%}
+
+### FEHLER: Kunde ändert die Versandkosten – erwartet 403
+PUT {{host}}/api/shipping
+Content-Type: application/json
+
+{ "cost": 0, "freeFrom": 0 }
+
+> {%
+    client.test("403", () => {
+        client.assert(response.status === 403, "Status " + response.status);
+    });
+%}
+
+### FEHLER: im Warenkorb stand eine andere Summe – erwartet 409, nichts wird bestellt
+POST {{host}}/api/orders
+Content-Type: application/json
+
+{ "items": [ { "productId": {{productId}}, "quantity": 1 } ], "expectedTotal": 0.01,
+  "deliveryAddress": { "name": "Max Muster", "street": "Beethovenstraße 1", "postalCode": "73430", "city": "Aalen" } }
+
+> {%
+    client.test("409", () => {
+        client.assert(response.status === 409, "Status " + response.status);
+    });
+%}
+
+### Bewertungen eines Produkts mit Durchschnitt – erwartet 200
+GET {{host}}/api/products/{{productId}}/reviews?page=0&size=5
+
+> {%
+    client.test("200", () => {
+        client.assert(response.status === 200, "Status " + response.status);
+        client.assert(Array.isArray(response.body.reviews.items), JSON.stringify(response.body));
+    });
+%}
+
+### FEHLER: Bewertungen für ein Produkt, das es nicht gibt – erwartet 404
+GET {{host}}/api/products/999999/reviews
+
+> {%
+    client.test("404", () => {
+        client.assert(response.status === 404, "Status " + response.status);
+    });
+%}
+
+### Darf ich dieses Produkt bewerten? – erwartet 200, allowed = false (nicht erhalten)
+GET {{host}}/api/products/{{productId}}/reviews/mine
+
+> {%
+    client.test("200", () => {
+        client.assert(response.status === 200, "Status " + response.status);
+        client.assert(response.body.allowed === false, JSON.stringify(response.body));
+    });
+%}
+
+### FEHLER: bewerten, ohne das Produkt erhalten zu haben – erwartet 403
+PUT {{host}}/api/products/{{productId}}/reviews/mine
+Content-Type: application/json
+
+{ "stars": 5, "text": "Nie gekauft" }
+
+> {%
+    client.test("403", () => {
+        client.assert(response.status === 403, "Status " + response.status);
+    });
+%}
+
+### FEHLER: Kunde öffnet die Bewertungen der Pflegeseite – erwartet 403
+GET {{host}}/api/reviews
+
+> {%
+    client.test("403", () => {
+        client.assert(response.status === 403, "Status " + response.status);
+    });
+%}
+
+### FEHLER: Kunde öffnet die Auswertung – erwartet 403
+GET {{host}}/api/reports/sales?from=2026-01-01&to=2026-12-31
+
+> {%
+    client.test("403", () => {
+        client.assert(response.status === 403, "Status " + response.status);
+    });
+%}
+
+### Produkt merken – erwartet 204
+PUT {{host}}/api/wishlist/{{productId}}
+
+> {%
+    client.test("204", () => {
+        client.assert(response.status === 204, "Status " + response.status);
+    });
+%}
+
+### Merkliste – erwartet 200 mit genau diesem Produkt
+GET {{host}}/api/wishlist
+
+> {%
+    client.test("200", () => {
+        client.assert(response.status === 200, "Status " + response.status);
+        client.assert(response.body.length === 1 && response.body[0].cheaperBy === 0, JSON.stringify(response.body));
+    });
+%}
+
+### FEHLER: Produkt merken, das es nicht gibt – erwartet 404
+PUT {{host}}/api/wishlist/999999
+
+> {%
+    client.test("404", () => {
+        client.assert(response.status === 404, "Status " + response.status);
+    });
+%}
+
+### Von der Merkliste entfernen – erwartet 204
+DELETE {{host}}/api/wishlist/{{productId}}
+
+> {%
+    client.test("204", () => {
+        client.assert(response.status === 204, "Status " + response.status);
+    });
 %}
 
 ### FEHLER: Konto löschen, solange eine Bestellung offen ist – erwartet 409 (0028)
@@ -1451,6 +1589,138 @@ GET {{host}}/api/products?q=Test-Produkt&sale=true
     });
     const item = response.body.items.find(p => p.returnedGoods);
     if (item) client.global.set("returnedProductId", item.id);
+%}
+
+# ---- Versand, Bewertungen, Auswertung (J1, K1, K2, L1, 0031 bis 0034) ----
+
+### Versandkosten festlegen – erwartet 200
+PUT {{host}}/api/shipping
+Content-Type: application/json
+
+{ "cost": 4.90, "freeFrom": 50.00 }
+
+> {%
+    client.test("200", () => {
+        client.assert(response.status === 200, "Status " + response.status);
+        client.assert(response.body.cost === 4.9, JSON.stringify(response.body));
+    });
+%}
+
+### FEHLER: negative Versandkosten – erwartet 400 mit Feldfehler "cost"
+PUT {{host}}/api/shipping
+Content-Type: application/json
+
+{ "cost": -1, "freeFrom": 50.00 }
+
+> {%
+    client.test("400", () => {
+        client.assert(response.status === 400, "Status " + response.status);
+        client.assert(response.body.errors.some(e => e.field === "cost"), JSON.stringify(response.body));
+    });
+%}
+
+### Zugestelltes Test-Produkt bewerten – erwartet 200
+PUT {{host}}/api/products/{{newProductId}}/reviews/mine
+Content-Type: application/json
+
+{ "stars": 4, "text": "Löst sich gut" }
+
+> {%
+    client.test("200", () => {
+        client.assert(response.status === 200, "Status " + response.status);
+        client.assert(response.body.stars === 4, JSON.stringify(response.body));
+    });
+%}
+
+### FEHLER: sechs Sterne – erwartet 400 mit Feldfehler "stars"
+PUT {{host}}/api/products/{{newProductId}}/reviews/mine
+Content-Type: application/json
+
+{ "stars": 6 }
+
+> {%
+    client.test("400", () => {
+        client.assert(response.status === 400, "Status " + response.status);
+        client.assert(response.body.errors.some(e => e.field === "stars"), JSON.stringify(response.body));
+    });
+%}
+
+### Neue Bewertungen – erwartet 200, die neueste zuerst
+GET {{host}}/api/reviews?status=NEW&page=0&size=10
+
+> {%
+    client.test("200", () => {
+        client.assert(response.status === 200, "Status " + response.status);
+        client.assert(response.body.items.length > 0, JSON.stringify(response.body));
+    });
+    client.global.set("reviewId", response.body.items[0].id);
+%}
+
+### Bewertung ausblenden – erwartet 200
+PATCH {{host}}/api/reviews/{{reviewId}}
+Content-Type: application/json
+
+{ "status": "HIDDEN" }
+
+> {%
+    client.test("200", () => {
+        client.assert(response.status === 200, "Status " + response.status);
+        client.assert(response.body.status === "HIDDEN", JSON.stringify(response.body));
+    });
+%}
+
+### Ausgeblendete zählt nicht mehr mit – erwartet 200 ohne Durchschnitt
+GET {{host}}/api/products/{{newProductId}}/reviews
+
+> {%
+    client.test("200", () => {
+        client.assert(response.status === 200, "Status " + response.status);
+        client.assert(response.body.average === null && response.body.reviews.totalItems === 0, JSON.stringify(response.body));
+    });
+%}
+
+### FEHLER: ausgeblendete Bewertung ändern – erwartet 409
+PUT {{host}}/api/products/{{newProductId}}/reviews/mine
+Content-Type: application/json
+
+{ "stars": 5 }
+
+> {%
+    client.test("409", () => {
+        client.assert(response.status === 409, "Status " + response.status);
+    });
+%}
+
+### FEHLER: Bewertung gibt es nicht – erwartet 404
+PATCH {{host}}/api/reviews/999999
+Content-Type: application/json
+
+{ "status": "HIDDEN" }
+
+> {%
+    client.test("404", () => {
+        client.assert(response.status === 404, "Status " + response.status);
+    });
+%}
+
+### Umsatz und Anzahl für ein Jahr – erwartet 200
+GET {{host}}/api/reports/sales?from=2026-01-01&to=2027-12-31
+
+> {%
+    client.test("200", () => {
+        client.assert(response.status === 200, "Status " + response.status);
+        client.assert(response.body.orderCount > 0 && response.body.revenue > 0, JSON.stringify(response.body));
+    });
+%}
+
+### FEHLER: Ende vor Beginn – erwartet 400 mit Feldfehler "to"
+GET {{host}}/api/reports/sales?from=2026-12-31&to=2026-01-01
+
+> {%
+    client.test("400", () => {
+        client.assert(response.status === 400, "Status " + response.status);
+        client.assert(response.body.errors.some(e => e.field === "to"), JSON.stringify(response.body));
+    });
 %}
 
 # ---- Aufräumen ----

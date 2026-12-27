@@ -1,7 +1,9 @@
 package de.hsaa.shop.account;
 
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -105,5 +107,45 @@ class AuthApiTests {
 
 		mvc.perform(post("/api/auth/logout").session(session)).andExpect(status().isNoContent());
 		org.junit.jupiter.api.Assertions.assertTrue(session.isInvalid(), "Sitzung muss nach dem Abmelden ungültig sein");
+	}
+
+	private MockHttpSession login(String email) throws Exception {
+		return (MockHttpSession) mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+					.content("{ \"email\": \"" + email + "\", \"password\": \"geheim1234\" }"))
+			.andExpect(status().isOk())
+			.andReturn().getRequest().getSession(false);
+	}
+
+	/**
+	 * R1: Lena ist auf zwei Geräten angemeldet und ändert auf dem ersten ihre E-Mail. Danach registriert sich
+	 * jemand anderes mit der alten Adresse. Lenas zweites Gerät darf nicht in dessen Konto landen.
+	 */
+	@Test
+	void oldSessionNeverEndsUpInSomeoneElsesAccount() throws Exception {
+		mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(NEW_CUSTOMER))
+			.andExpect(status().isCreated());
+		MockHttpSession phone = login("lena@example.de");
+		MockHttpSession laptop = login("lena@example.de");
+		mvc.perform(patch("/api/account").session(laptop).contentType(MediaType.APPLICATION_JSON)
+					.content("{ \"email\": \"neu@example.de\", \"currentPassword\": \"geheim1234\" }"))
+			.andExpect(status().isOk());
+		mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+					.content(NEW_CUSTOMER.replace("Lena Läuferin", "Jemand Anderes")))
+			.andExpect(status().isCreated());
+		mvc.perform(get("/api/auth/me").session(phone))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.email").value("neu@example.de"));
+	}
+
+	@Test
+	void deletingTheAccountEndsAllItsSessions() throws Exception {
+		mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(NEW_CUSTOMER))
+			.andExpect(status().isCreated());
+		MockHttpSession phone = login("lena@example.de");
+		MockHttpSession laptop = login("lena@example.de");
+		mvc.perform(delete("/api/account").session(laptop).contentType(MediaType.APPLICATION_JSON)
+					.content("{ \"currentPassword\": \"geheim1234\" }"))
+			.andExpect(status().isNoContent());
+		mvc.perform(get("/api/auth/me").session(phone)).andExpect(status().isUnauthorized());
 	}
 }

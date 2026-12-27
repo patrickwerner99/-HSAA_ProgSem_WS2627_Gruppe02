@@ -114,7 +114,8 @@ class OrderApiTests {
 			.andExpect(status().isCreated())
 			.andExpect(header().exists("Location"))
 			.andExpect(jsonPath("$.status").value("RECEIVED"))
-			.andExpect(jsonPath("$.total").value(49.8))
+			.andExpect(jsonPath("$.subtotal").value(49.8))
+			.andExpect(jsonPath("$.total").value(54.7)) // mit 4,90 € Versand
 			.andExpect(jsonPath("$.lines[0].unitPrice").value(24.9))
 			.andExpect(jsonPath("$.lines[0].productName").value("Kreatin Neutral (500 g)"))
 			.andExpect(jsonPath("$.itemCount").value(2));
@@ -279,12 +280,60 @@ class OrderApiTests {
 		assertEquals(before, product("EAA Mango").getStock());
 	}
 
+	/** I1: Stornieren geht, solange die Bestellung noch nicht versendet ist, also auch "In Bearbeitung". */
 	@Test
-	void customerCannotSetOtherStatusesOrCancelLate() throws Exception {
+	void customerCanCancelUntilTheOrderIsShipped() throws Exception {
+		Product mango = product("EAA Mango");
+		int before = mango.getStock();
+		long inProcess = placeOrder(lena(), mango, 2);
+		setStatus(admin(), inProcess, "PROCESSING", 200);
+		mvc.perform(get("/api/orders/" + inProcess).with(lena()))
+			.andExpect(jsonPath("$.allowedNextStatuses[0]").value("CANCELLED"));
+		setStatus(lena(), inProcess, "CANCELLED", 200);
+		assertEquals(before, product("EAA Mango").getStock());
+
+		long shipped = placeOrder(lena(), mango, 1);
+		setStatus(admin(), shipped, "PROCESSING", 200);
+		setStatus(admin(), shipped, "SHIPPED", 200);
+		mvc.perform(get("/api/orders/" + shipped).with(lena()))
+			.andExpect(jsonPath("$.allowedNextStatuses.length()").value(0));
+		setStatus(lena(), shipped, "CANCELLED", 409);
+		assertEquals(before - 1, product("EAA Mango").getStock());
+	}
+
+	/** Zweimal stornieren darf den Bestand nicht zweimal zurücklegen. */
+	@Test
+	void cancellingTwiceReturnsTheStockOnlyOnce() throws Exception {
+		Product mango = product("EAA Mango");
+		int before = mango.getStock();
+		long id = placeOrder(lena(), mango, 3);
+		setStatus(lena(), id, "CANCELLED", 200);
+		setStatus(lena(), id, "CANCELLED", 409);
+		assertEquals(before, product("EAA Mango").getStock());
+	}
+
+	@Test
+	void customerCannotSetOtherStatuses() throws Exception {
 		long id = placeOrder(lena(), product("EAA Mango"), 1);
 		setStatus(lena(), id, "SHIPPED", 403);
-		setStatus(admin(), id, "PROCESSING", 200);
-		setStatus(lena(), id, "CANCELLED", 409);
+	}
+
+	// ---- J1: Die Summe, die der Kunde gesehen hat, muss stimmen ----
+
+	@Test
+	void orderIsRejectedWhenTheTotalHasChanged() throws Exception {
+		Product mango = product("EAA Mango");
+		String body = order(mango, 1);
+		String withTotal = body.substring(0, body.lastIndexOf("}")) + ", \"expectedTotal\": %s }";
+		mvc.perform(post("/api/orders").with(lena())
+					.contentType(MediaType.APPLICATION_JSON).content(withTotal.formatted("27.90")))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.detail").value(
+					"Inzwischen hat sich ein Preis geändert. Bitte prüfe die neue Summe und bestelle noch einmal."));
+		mvc.perform(post("/api/orders").with(lena())
+					.contentType(MediaType.APPLICATION_JSON).content(withTotal.formatted("32.80")))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.total").value(32.8));
 	}
 
 	@Test

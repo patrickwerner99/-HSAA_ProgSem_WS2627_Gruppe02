@@ -38,6 +38,10 @@ public class AppUser {
 	@Column(nullable = false)
 	private Instant createdAt;
 
+	/** Konto gelöscht (0028). Die Zeile bleibt für alte Bestellungen, anmelden kann sich damit niemand mehr. */
+	@Column(nullable = false, columnDefinition = "boolean default false")
+	private boolean deleted;
+
 	protected AppUser() {
 		// für JPA
 	}
@@ -94,5 +98,10 @@ public class AppUser {
 		this.email = "geloescht-" + UUID.randomUUID() + "@example.invalid";
 		this.name = "Gelöschtes Konto";
 		this.passwordHash = "-";
+		this.deleted = true;
+	}
+
+	public boolean isDeleted() {
+		return deleted;
 	}
 }

@@ -48,8 +48,9 @@ Kunden-Konten legt man im Shop selbst an („Anmelden“ → „Jetzt registrier
 | Meine Bestellungen | <http://localhost/bestellungen> |
 | Sale | <http://localhost/sale> |
 | Meine Retouren | <http://localhost/retouren> |
+| Merkliste | <http://localhost/merkliste> |
 | Mein Konto (Daten, Passwort, Adressen) | <http://localhost/konto> |
-| Pflege (nur Admin) | <http://localhost/pflege/produkte>, `/pflege/kategorien`, `/pflege/bestellungen`, `/pflege/retouren`, `/pflege/rabattcodes` |
+| Pflege (nur Admin) | <http://localhost/pflege/produkte>, `/pflege/kategorien`, `/pflege/bestellungen`, `/pflege/retouren`, `/pflege/rabattcodes`, `/pflege/bewertungen`, `/pflege/versand`, `/pflege/uebersicht` |
 
 Rabattcodes zum Ausprobieren: `HYROX10` (10 %), `FUENFEURO` (5 € fest), `WILLKOMMEN15` (15 %, max. 100×), `SOMMER20`
 (abgelaufen, für die Fehlermeldung). Jeder Kunde kann einen Code einmal einlösen. Nährwerte aus Open Food Facts zeigt z. B. „Whey Protein Schoko“.
@@ -59,11 +60,27 @@ Rabattcodes zum Ausprobieren: `HYROX10` (10 %), `FUENFEURO` (5 € fest), `WILLK
 > auch eigene Testkonten und Bestellungen.
 
 ```bash
-docker compose ps          # Status, alle drei Container sollten "healthy" sein
+docker compose ps          # Status: db und backend "healthy", frontend "Up"
 docker compose logs -f     # Logs verfolgen
 docker compose down        # stoppen, Daten bleiben erhalten (Produkte, Konten, Bestellungen, Bilder)
 docker compose down -v     # stoppen UND alles löschen → beim nächsten Start Beispieldaten + neues Admin-Passwort
 ```
+
+## Sprint 4: Stornieren, nachbestellen, bewerten, eigenes Feature
+
+| Nr. | Anforderung | Vorgabe | Wo im Code |
+| --- | --- | --- | --- |
+| [0029](docs/anforderungen/0029-bestellung-stornieren.md) | Stornieren bis zum Versand | I1 | `OrderService#changeStatus`, `pages/orders/order-detail` |
+| [0030](docs/anforderungen/0030-nochmal-bestellen.md) | Nochmal bestellen | I2 | `shared/reorder.service.ts` |
+| [0031](docs/anforderungen/0031-versandkosten.md) | Versandkosten | J1 | `shipping/`, `ShopOrder#applyShipping`, `pages/cart/`, `pages/admin/shipping-tab.ts` |
+| [0032](docs/anforderungen/0032-produkte-bewerten.md) | Produkte bewerten | K1 | `review/`, `pages/product-detail/product-reviews.ts` |
+| [0033](docs/anforderungen/0033-bewertungen-pruefen.md) | Bewertungen prüfen | K2 | `ReviewService#changeStatus`, `pages/admin/reviews-tab.ts` |
+| [0034](docs/anforderungen/0034-umsatz-uebersicht.md) | Umsatz für einen Zeitraum | L1 | `report/`, `pages/admin/report-tab.ts` |
+| [0035](docs/anforderungen/0035-merkliste.md) | Merkliste (eigenes Feature) | M1 | `wishlist/`, `pages/wishlist/` |
+| [0036](docs/anforderungen/0036-nur-eigene-daten.md) | Nur eigene Daten, Browser-Tests | R1, R2 | `CustomerDataTests`, `e2e/tests/sprint4.spec.ts` |
+
+Neue ADRs: [0016](docs/adr/0016-bewertungen-sofort-sichtbar.md) Bewertungen sofort sichtbar,
+[0017](docs/adr/0017-merkliste-als-eigenes-feature.md) warum eine Merkliste.
 
 ## Sprint 3: Konto, Retouren, Sale, externe API
 
@@ -120,7 +137,7 @@ Nach Review 3: [0013](docs/adr/0013-konto-loeschen-durch-anonymisieren.md) Konto
 
 Architekturentscheidungen: [docs/adr/](docs/adr/README.md).
 Erklärung des Codes fürs Review: [Sprint 1](docs/sprint-1-spickzettel.md), [Sprint 2](docs/sprint-2-spickzettel.md),
-[Sprint 3](docs/sprint-3-spickzettel.md).
+[Sprint 3](docs/sprint-3-spickzettel.md), [Sprint 4](docs/sprint-4-spickzettel.md).
 
 ## Wie eine Anfrage läuft
 
@@ -161,10 +178,10 @@ Alle Endpunkte mit Erfolgs- und Fehlerfall zum Ausprobieren: [`http/api.http`](h
 | POST | `/api/auth/login` | alle | anmelden (Sitzungs-Cookie) · 200, 401 |
 | POST | `/api/auth/logout` | alle | abmelden · 204 |
 | GET | `/api/auth/me` | angemeldet | wer bin ich · 200, 401 |
-| POST | `/api/orders` | angemeldet | bestellen `{ "items": [{ "productId", "quantity" }], "deliveryAddress": { "name", "street", "postalCode", "city" } }` oder `"addressId"`, optional `"discountCode"` · 201 + Location, 400, 401, 409 |
+| POST | `/api/orders` | angemeldet | bestellen `{ "items": [{ "productId", "quantity" }], "deliveryAddress": { "name", "street", "postalCode", "city" } }` oder `"addressId"`, optional `"discountCode"`, `"expectedTotal"` (weicht die Summe ab: 409) · 201 + Location, 400, 401, 409 |
 | GET | `/api/orders?status=&page=&size=` | angemeldet | Kunde: eigene, Admin: alle · 200 |
 | GET | `/api/orders/{id}` | angemeldet | eine Bestellung · 200, 404 |
-| PATCH | `/api/orders/{id}` | angemeldet | Status `{ "status": "PROCESSING" }`; Kunde nur Storno · 200, 400, 403, 409 |
+| PATCH | `/api/orders/{id}` | angemeldet | Status `{ "status": "PROCESSING" }`; Kunde nur Storno, bis zum Versand · 200, 400, 403, 409 |
 | GET / PATCH | `/api/account` | angemeldet | eigene Daten lesen / Name, E-Mail ändern (E-Mail nur mit `currentPassword`) · 200, 400, 401, 409 |
 | DELETE | `/api/account` | angemeldet | Konto löschen `{ "currentPassword" }` · 204, 400, 403 (Admin), 409 (noch etwas offen) |
 | PUT | `/api/account/password` | angemeldet | Passwort ändern · 204, 400 |
@@ -177,6 +194,14 @@ Alle Endpunkte mit Erfolgs- und Fehlerfall zum Ausprobieren: [`http/api.http`](h
 | GET | `/api/returns?status=&page=&size=`, `/api/returns/{id}` | angemeldet | Kunde: eigene, Admin: alle · 200, 404 |
 | GET | `/api/orders/{orderId}/returns` | angemeldet | Retouren einer Bestellung · 200, 404 |
 | PATCH | `/api/returns/{id}` | Admin | Status, bei `RECEIVED` mit `conditions` (`UNUSED`/`USED`) · 200, 400, 403, 404, 409 |
+| GET / PUT | `/api/shipping` | alle / Admin | Versandkosten `{ "cost", "freeFrom" }` · 200, 400, 403 |
+| GET | `/api/products/{id}/reviews?page=&size=` | alle | sichtbare Bewertungen und Durchschnitt · 200, 404 |
+| GET / PUT | `/api/products/{id}/reviews/mine` | angemeldet | eigene Bewertung lesen / schreiben `{ "stars", "text" }` · 200, 400, 403, 404, 409 |
+| GET | `/api/reviews?status=&page=&size=` | Admin | alle Bewertungen · 200, 403 |
+| PATCH | `/api/reviews/{id}` | Admin | `{ "status": "HIDDEN" }` oder `APPROVED` · 200, 400, 404 |
+| GET | `/api/reports/sales?from=&to=` | Admin | Umsatz, Anzahl, Erstattungen · 200, 400, 403 |
+| GET | `/api/wishlist` | angemeldet | eigene Merkliste · 200 |
+| PUT / DELETE | `/api/wishlist/{productId}` | angemeldet | merken / entfernen · 204, 404, 409 (voll) |
 | GET | `/api/health` | alle | Healthcheck für Docker |
 
 Fehler kommen immer als Problem Details (RFC 9457), auch 401/403, siehe [ADR-0003](docs/adr/0003-validierung-im-backend-und-einheitliche-fehler.md):
@@ -218,6 +243,12 @@ Für die Admin-Tests vorher das Admin-Passwort setzen: `set ADMIN_PASSWORD=...` 
 | Sale, Rabattcodes (G1, G2) | `SaleApiTests`, `DiscountApiTests` | `cart.spec.ts`, `product-form-dialog.spec.ts`, `product-list.spec.ts`, E2E |
 | Retouren (F1, F2) | `ReturnApiTests`, `ConcurrentReturnTests` | E2E |
 | Externe API (H1, H2) | `NutritionApiTests` (eigener Test-Server statt Open Food Facts) | `product-detail.spec.ts` |
+| Versand (J1) | `ShippingApiTests` | `cart.spec.ts`, E2E |
+| Stornieren, nochmal bestellen (I1, I2) | `OrderApiTests` | `order-detail.spec.ts`, `reorder.service.spec.ts`, E2E |
+| Bewertungen (K1, K2) | `ReviewApiTests` | `product-reviews.spec.ts`, E2E |
+| Übersicht (L1) | `ReportApiTests` | E2E |
+| Merkliste (M1) | `WishlistApiTests` | `wishlist.spec.ts`, E2E |
+| Nur eigene Daten (R1) | `CustomerDataTests` | – |
 | Sprint 1 | `ProductApiTests`, `CategoryApiTests`, `StockStatusTests` | `format.spec.ts`, `errors.spec.ts` |
 
 ## Lokale Entwicklung (mit Hot Reload)
@@ -254,6 +285,10 @@ backend/src/main/java/de/hsaa/shop/
   order/                  Bestellungen, Status, Bestandsprüfung, Lieferadresse
   discount/               Rabattcodes (G2)
   returns/                Retouren (F1, F2)
+  shipping/               Versandkosten (J1)
+  review/                 Bewertungen (K1, K2)
+  wishlist/               Merkliste (M1)
+  report/                 Umsatz-Übersicht (L1)
   nutrition/              Nährwerte aus Open Food Facts (H1, H2)
   image/                  Bilder hochladen und ausliefern
   common/                 Fehlerbehandlung (Problem Details), Seiten, Healthcheck
@@ -261,7 +296,7 @@ backend/src/main/java/de/hsaa/shop/
 frontend/src/app/
   api/                    HTTP-Services und Datentypen
   shared/                 Warenkorb, Guards, Formatierung, Fehlermeldungen, Platzhalterbild, Dialoge
-  pages/                  product-list, product-detail, cart, account, orders, admin, …
+  pages/                  product-list, product-detail, cart, account, orders, wishlist, admin, …
 frontend/public/images/   Beispiel-Produktbilder (SVG) und Platzhalter
 ```
 

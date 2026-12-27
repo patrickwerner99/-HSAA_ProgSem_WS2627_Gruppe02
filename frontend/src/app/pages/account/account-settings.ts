@@ -184,7 +184,7 @@ export class AccountSettingsPage {
     const data: ConfirmData = {
       title: 'Konto wirklich löschen?',
       message:
-        'Dein Name, deine E-Mail und deine Adressen werden gelöscht. Du kannst danach keine Ware ' +
+        'Dein Name, deine E-Mail, deine Adressen und deine Merkliste werden gelöscht. Du kannst danach keine Ware ' +
         'mehr zurückschicken. Das lässt sich nicht rückgängig machen.',
       confirmLabel: 'Konto löschen',
     };

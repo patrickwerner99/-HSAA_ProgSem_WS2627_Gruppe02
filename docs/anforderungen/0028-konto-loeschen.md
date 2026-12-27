@@ -18,7 +18,7 @@ Dazu gehört für uns auch, das Konto wieder loszuwerden. Im Review 3 fehlte das
 
 * **Seite:** „Mein Konto“, ganz unten, eigener Bereich „Konto löschen“.
 * **Ablauf:** Passwort eingeben → „Konto löschen“ → Sicherheitsabfrage → abgemeldet auf der Startseite.
-* **Entscheidung (ADR-0013):** Name, E-Mail, Passwort und Adressen werden gelöscht. Bestellungen bleiben als Beleg, hängen
+* **Entscheidung (ADR-0013):** Name, E-Mail, Passwort, Adressen und Merkliste (0035) werden gelöscht. Bewertungen (0032) bleiben ohne Namen. Bestellungen bleiben als Beleg, hängen
   aber an einem „Gelöschten Konto“.
 * **Entscheidung:** Löschen geht erst, wenn nichts mehr offen ist. Sonst wüsste der Shop nicht, wohin mit Ware oder Geld.
 

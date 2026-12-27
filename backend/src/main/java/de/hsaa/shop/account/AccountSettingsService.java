@@ -18,6 +18,7 @@ import de.hsaa.shop.order.OrderStatus;
 import de.hsaa.shop.order.ShopOrderRepository;
 import de.hsaa.shop.returns.ProductReturnRepository;
 import de.hsaa.shop.returns.ReturnStatus;
+import de.hsaa.shop.wishlist.WishlistRepository;
 
 /**
  * Das eigene Konto pflegen (Sprint 3, E1 und E2): Name, E-Mail, Passwort, gespeicherte Adressen, Konto löschen.
@@ -36,15 +37,18 @@ public class AccountSettingsService {
 	private final PasswordEncoder passwordEncoder;
 	private final ShopOrderRepository orders;
 	private final ProductReturnRepository returns;
+	private final WishlistRepository wishlists;
 
 	public AccountSettingsService(CurrentUser currentUser, AppUserRepository users, SavedAddressRepository addresses,
-			PasswordEncoder passwordEncoder, ShopOrderRepository orders, ProductReturnRepository returns) {
+			PasswordEncoder passwordEncoder, ShopOrderRepository orders, ProductReturnRepository returns,
+			WishlistRepository wishlists) {
 		this.currentUser = currentUser;
 		this.users = users;
 		this.addresses = addresses;
 		this.passwordEncoder = passwordEncoder;
 		this.orders = orders;
 		this.returns = returns;
+		this.wishlists = wishlists;
 	}
 
 	// ---- E1: Kontodaten ----
@@ -82,7 +86,7 @@ public class AccountSettingsService {
 
 	/**
 	 * Konto löschen (0028, ADR-0013). Erst wenn nichts mehr offen ist, sonst wüsste der Shop nicht, wohin mit
-	 * Ware oder Geld. Adressen werden gelöscht, das Konto anonymisiert; Bestellungen bleiben als Beleg.
+	 * Ware oder Geld. Adressen und Merkliste werden gelöscht, das Konto anonymisiert; Bestellungen bleiben als Beleg.
 	 */
 	public void deleteAccount(String currentPassword) {
 		AppUser user = currentUser.require();
@@ -101,6 +105,7 @@ public class AccountSettingsService {
 					+ "kannst du dein Konto löschen.");
 		}
 		addresses.deleteAll(addresses.findByOwnerIdOrderByStandardDescCreatedAtAsc(user.getId()));
+		wishlists.deleteByCustomerId(user.getId());
 		user.anonymize();
 	}
 

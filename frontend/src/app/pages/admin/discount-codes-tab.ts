@@ -16,14 +16,8 @@ import { MatSelectModule } from '@angular/material/select';
 import { DiscountService } from '../../api/discount.service';
 import { DiscountCode } from '../../api/models';
 import { fieldErrors, userMessage } from '../../shared/errors';
-import { parsePrice } from '../../shared/format';
+import { isoDate, parsePrice } from '../../shared/format';
 import { NotifyService } from '../../shared/notify.service';
-
-/** Heute als yyyy-MM-dd (für <input type="date">). */
-function isoDate(date = new Date()): string {
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 10);
-}
 
 /** Prozent: ganze Zahl 1 bis 50. Fester Betrag: 0,01 bis 100 €. Gleiche Grenzen wie im Backend. */
 function discountValue(control: AbstractControl): ValidationErrors | null {

@@ -7,7 +7,7 @@ die Abschnitte 1–6 erklären können. Zu jeder Frage steht, wo der Code liegt.
 
 ```
 Gast        lesen: Produkte, Kategorien, Bilder · Warenkorb im Browser · registrieren/anmelden
-Kunde       + bestellen, eigene Bestellungen sehen, eigene Bestellung stornieren (nur "Eingegangen")
+Kunde       + bestellen, eigene Bestellungen sehen, eigene Bestellung stornieren (bis zum Versand, Sprint 4)
 Admin       + Produkte, Kategorien, Bilder ändern · alle Bestellungen sehen, Status setzen
 ```
 

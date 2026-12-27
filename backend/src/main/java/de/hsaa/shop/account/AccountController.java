@@ -4,11 +4,7 @@ import java.net.URI;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -25,7 +21,6 @@ import de.hsaa.shop.account.AccountDtos.AddressRequest;
 import de.hsaa.shop.account.AccountDtos.AddressResponse;
 import de.hsaa.shop.account.AccountDtos.PasswordChangeRequest;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 
@@ -48,11 +43,9 @@ import jakarta.validation.Valid;
 public class AccountController {
 
 	private final AccountSettingsService service;
-	private final SecurityContextRepository securityContextRepository;
 
-	public AccountController(AccountSettingsService service, SecurityContextRepository securityContextRepository) {
+	public AccountController(AccountSettingsService service) {
 		this.service = service;
-		this.securityContextRepository = securityContextRepository;
 	}
 
 	@GetMapping
@@ -61,11 +54,8 @@ public class AccountController {
 	}
 
 	@PatchMapping
-	public UserResponse update(@Valid @RequestBody AccountUpdateRequest request, HttpServletRequest httpRequest,
-			HttpServletResponse httpResponse) {
-		AppUser user = service.update(request);
-		updateSessionLogin(user, httpRequest, httpResponse);
-		return UserResponse.from(user);
+	public UserResponse update(@Valid @RequestBody AccountUpdateRequest request) {
+		return UserResponse.from(service.update(request));
 	}
 
 	/** Konto löschen und gleich abmelden, denn das Konto zur Sitzung gibt es danach nicht mehr. */
@@ -107,22 +97,5 @@ public class AccountController {
 	public ResponseEntity<Void> deleteAddress(@PathVariable Long id) {
 		service.deleteAddress(id);
 		return ResponseEntity.noContent().build();
-	}
-
-	/**
-	 * In der Sitzung steht die E-Mail als Anmeldename (ADR-0004). Nach einer Änderung muss sie dort
-	 * auch neu stehen, sonst fände {@link CurrentUser} das Konto bei der nächsten Anfrage nicht mehr.
-	 */
-	private void updateSessionLogin(AppUser user, HttpServletRequest request, HttpServletResponse response) {
-		Authentication old = SecurityContextHolder.getContext().getAuthentication();
-		if (old == null || user.getEmail().equals(old.getName())) {
-			return;
-		}
-		Authentication auth = UsernamePasswordAuthenticationToken.authenticated(user.getEmail(), null,
-				old.getAuthorities());
-		SecurityContext context = SecurityContextHolder.createEmptyContext();
-		context.setAuthentication(auth);
-		SecurityContextHolder.setContext(context);
-		securityContextRepository.saveContext(context, request, response);
 	}
 }

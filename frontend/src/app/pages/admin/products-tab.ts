@@ -82,7 +82,7 @@ export class ProductsTab {
   protected confirmDelete(product: Product): void {
     const data: ConfirmData = {
       title: 'Produkt löschen?',
-      message: `Möchtest du „${product.name}“ wirklich löschen? Das lässt sich nicht rückgängig machen.`,
+      message: `Möchtest du „${product.name}“ wirklich löschen? Seine Bewertungen verschwinden mit. Das lässt sich nicht rückgängig machen.`,
       confirmLabel: 'Löschen',
     };
     this.dialog

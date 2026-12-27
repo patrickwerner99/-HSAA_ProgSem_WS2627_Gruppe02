@@ -15,11 +15,13 @@ import {
   DiscountCheck,
   Product,
   SavedAddress,
+  Shipping,
   StockProblem,
 } from '../../api/models';
 import { DiscountService } from '../../api/discount.service';
 import { AddressChoice, OrderService } from '../../api/order.service';
 import { ProductService } from '../../api/product.service';
+import { ShippingService } from '../../api/shipping.service';
 import { CartService, MAX_QUANTITY } from '../../shared/cart.service';
 import { fieldErrors, userMessage } from '../../shared/errors';
 import { FallbackImageDirective } from '../../shared/fallback-image.directive';
@@ -74,6 +76,7 @@ export class CartPage {
   private readonly notify = inject(NotifyService);
   private readonly account = inject(AccountService);
   private readonly discounts = inject(DiscountService);
+  private readonly shippingService = inject(ShippingService);
 
   protected readonly placeholder = PLACEHOLDER_IMAGE;
   protected readonly maxQuantity = MAX_QUANTITY;
@@ -111,9 +114,11 @@ export class CartPage {
   );
   /** Nur zur Anzeige. Den verbindlichen Betrag rechnet das Backend beim Bestellen (B3). */
   protected readonly total = computed(() =>
-    this.lines().reduce(
-      (sum, line) => sum + (line.product ? line.product.price * line.quantity : 0),
-      0,
+    euro(
+      this.lines().reduce(
+        (sum, line) => sum + (line.product ? line.product.price * line.quantity : 0),
+        0,
+      ),
     ),
   );
   protected readonly hasProblems = computed(() => this.lines().some((line) => line.problem));
@@ -129,7 +134,10 @@ export class CartPage {
   protected readonly discount = signal<DiscountCheck | null>(null);
   protected readonly codeError = signal<string | null>(null);
   protected readonly checkingCode = signal(false);
-  /** Nur zur Anzeige, gerundet wie im Backend (kaufmännisch auf Cent). */
+  /**
+   * Gerundet wie im Backend (kaufmännisch auf Cent). Gerechnet wird in ganzen Cent: 24,90 € × 5 % ergäbe
+   * mit Kommazahlen 1,2449999… statt 1,245, also 1 Cent zu wenig, und das Backend würde die Summe ablehnen.
+   */
   protected readonly discountAmount = computed(() => {
     const discount = this.discount();
     if (!discount) {
@@ -138,9 +146,27 @@ export class CartPage {
     // Fester Betrag: höchstens so viel, wie im Warenkorb liegt. Sonst Prozent.
     return discount.amount !== null
       ? Math.min(discount.amount, this.total())
-      : Math.round(this.total() * (discount.percent ?? 0)) / 100;
+      : Math.round((Math.round(this.total() * 100) * (discount.percent ?? 0)) / 100) / 100;
   });
-  protected readonly totalAfterDiscount = computed(() => this.total() - this.discountAmount());
+  protected readonly totalAfterDiscount = computed(() =>
+    euro(this.total() - this.discountAmount()),
+  );
+
+  // ---- Versand (J1) ----
+  protected readonly shipping = signal<Shipping | null>(null);
+  /** Ab der Grenze kostenlos. Es zählt der Warenwert nach Rabatt, wie im Backend (0031). */
+  protected readonly shippingCost = computed(() => {
+    const shipping = this.shipping();
+    return !shipping || this.totalAfterDiscount() >= shipping.freeFrom ? 0 : shipping.cost;
+  });
+  /** So viel fehlt noch bis zum kostenlosen Versand. */
+  protected readonly missingForFreeShipping = computed(() =>
+    euro(Math.max(0, (this.shipping()?.freeFrom ?? 0) - this.totalAfterDiscount())),
+  );
+  /** Was der Kunde bezahlt: Ware − Rabatt + Versand. */
+  protected readonly grandTotal = computed(() =>
+    euro(this.totalAfterDiscount() + this.shippingCost()),
+  );
 
   constructor() {
     this.reload();
@@ -152,7 +178,10 @@ export class CartPage {
     });
   }
 
-  /** Aktuelle Preise und Bestände für alle Produkte im Warenkorb laden. */
+  /**
+   * Aktuelle Preise, Bestände und Versandkosten laden. Fehlen die Versandkosten, zeigen wir einen Fehler
+   * statt einer falschen Summe: Der Kunde muss sie vor dem Bestellen sehen (J1).
+   */
   protected reload(): void {
     const ids = this.cart.items().map((item) => item.productId);
     this.loading.set(true);
@@ -162,8 +191,12 @@ export class CartPage {
       this.loading.set(false);
       return;
     }
-    forkJoin(ids.map((id) => this.loadProduct(id))).subscribe({
-      next: (list) => {
+    forkJoin({
+      list: forkJoin(ids.map((id) => this.loadProduct(id))),
+      shipping: this.shippingService.get(),
+    }).subscribe({
+      next: ({ list, shipping }) => {
+        this.shipping.set(shipping);
         this.loaded.set(new Map(ids.map((id, index) => [id, list[index]])));
         this.loading.set(false);
       },
@@ -271,14 +304,16 @@ export class CartPage {
   }
 
   private place(choice: AddressChoice): void {
-    this.orders.place(this.cart.items(), choice, this.discount()?.code).subscribe({
-      next: (order) => {
-        this.cart.clear();
-        this.notify.success('Danke! Deine Bestellung ist eingegangen.');
-        this.router.navigate(['/bestellungen', order.id]);
-      },
-      error: (error) => this.showOrderError(error),
-    });
+    this.orders
+      .place(this.cart.items(), choice, this.discount()?.code ?? null, this.grandTotal())
+      .subscribe({
+        next: (order) => {
+          this.cart.clear();
+          this.notify.success('Danke! Deine Bestellung ist eingegangen.');
+          this.router.navigate(['/bestellungen', order.id]);
+        },
+        error: (error) => this.showOrderError(error),
+      });
   }
 
   private showOrderError(error: unknown): void {
@@ -316,7 +351,8 @@ export class CartPage {
       return;
     }
     if (error instanceof HttpErrorResponse && error.status === 409) {
-      // Bestand hat sich seit dem Laden geändert (B2): neu laden, Hinweise stehen dann an den Positionen.
+      // Bestand (B2) oder Preis (J1) hat sich seit dem Laden geändert: neu laden. Beim Bestand stehen die
+      // Hinweise dann an den Positionen, beim Preis zeigt die Seite die neue Summe.
       const problems: StockProblem[] = error.error?.items ?? [];
       this.orderError.set(
         problems.length > 0
@@ -382,6 +418,11 @@ export class CartPage {
         ),
       );
   }
+}
+
+/** Auf Cent runden. Kommazahlen rechnen ungenau: 24.9 * 3 ergibt 74.69999999999999. */
+function euro(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 export function problemFor(product: Product | null | undefined, quantity: number): string | null {

@@ -32,7 +32,7 @@ public record ProductResponse(
 		boolean returnedGoods,
 		String ean) {
 
-	static ProductResponse from(Product product) {
+	public static ProductResponse from(Product product) {
 		LocalDateTime now = ShopTime.now();
 		return new ProductResponse(
 				product.getId(),

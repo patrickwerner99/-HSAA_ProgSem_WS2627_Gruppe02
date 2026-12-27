@@ -1,6 +1,6 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -17,6 +17,7 @@ import { OrderService } from '../../api/order.service';
 import { ConfirmData, ConfirmDialog } from '../../shared/confirm-dialog';
 import { userMessage } from '../../shared/errors';
 import { NotifyService } from '../../shared/notify.service';
+import { ReorderResult, ReorderService } from '../../shared/reorder.service';
 import { ORDER_STATUS_LABELS } from '../../shared/order-status';
 import { StatusChip } from '../../shared/status-chip';
 
@@ -29,7 +30,7 @@ function withinReturnPeriod(deliveredAt: string): boolean {
 
 /**
  * /bestellungen/:id – eine Bestellung mit Positionen. Kunden können stornieren, solange sie
- * noch nicht bearbeitet wird; Admins setzen den nächsten Status (B4). Welche Knöpfe erscheinen,
+ * noch nicht versendet ist (I1), und die Artikel nochmal bestellen (I2); Admins setzen den nächsten Status (B4). Welche Knöpfe erscheinen,
  * entscheidet das Backend über allowedNextStatuses.
  */
 @Component({
@@ -55,6 +56,7 @@ export class OrderDetailPage {
   private readonly dialog = inject(MatDialog);
   private readonly notify = inject(NotifyService);
   private readonly returnService = inject(ReturnService);
+  private readonly reorderService = inject(ReorderService);
 
   readonly id = input.required<string>();
 
@@ -72,6 +74,10 @@ export class OrderDetailPage {
   protected readonly backLink = computed(() =>
     this.isAdmin() ? '/pflege/bestellungen' : '/bestellungen',
   );
+
+  // ---- Nochmal bestellen (I2) ----
+  protected readonly reordering = signal(false);
+  protected readonly reorderResult = signal<ReorderResult | null>(null);
 
   // ---- Retouren (F1) ----
   protected readonly returns = signal<ProductReturn[]>([]);
@@ -110,7 +116,31 @@ export class OrderDetailPage {
   );
 
   constructor() {
-    effect(() => this.load(this.id()));
+    // Nur bei einer anderen Bestellnummer neu laden. load() liest auch order(); ohne untracked() würde der
+    // effect davon abhängen und sich nach jeder Antwort selbst wieder starten, also endlos nachladen.
+    effect(() => {
+      const id = this.id();
+      untracked(() => this.load(id));
+    });
+  }
+
+  protected reorder(): void {
+    const order = this.order();
+    if (!order || this.reordering()) {
+      return;
+    }
+    this.reordering.set(true);
+    this.reorderResult.set(null);
+    this.reorderService.reorder(order).subscribe({
+      next: (result) => {
+        this.reordering.set(false);
+        this.reorderResult.set(result);
+      },
+      error: (error) => {
+        this.reordering.set(false);
+        this.notify.error(userMessage(error));
+      },
+    });
   }
 
   protected openReturnForm(): void {
@@ -182,7 +212,11 @@ export class OrderDetailPage {
     }
     const data: ConfirmData = {
       title: 'Bestellung stornieren?',
-      message: `Möchtest du Bestellung #${order.id} wirklich stornieren?`,
+      message:
+        `Möchtest du Bestellung #${order.id} wirklich stornieren?` +
+        (order.discountCode
+          ? ` Den Rabattcode ${order.discountCode} kannst du danach wieder einlösen.`
+          : ''),
       confirmLabel: 'Stornieren',
     };
     this.dialog
@@ -224,6 +258,7 @@ export class OrderDetailPage {
       return;
     }
     this.loading.set(this.order()?.id !== id);
+    this.reorderResult.set(null);
     this.orders.get(id).subscribe({
       next: (order) => {
         this.order.set(order);

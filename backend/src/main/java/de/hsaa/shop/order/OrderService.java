@@ -39,6 +39,7 @@ import de.hsaa.shop.order.OrderDtos.OrderResponse;
 import de.hsaa.shop.order.OrderDtos.StockProblem;
 import de.hsaa.shop.product.Product;
 import de.hsaa.shop.product.ProductRepository;
+import de.hsaa.shop.shipping.ShippingService;
 
 /**
  * Bestellen und Bestellungen verwalten (docs/anforderungen/0009–0011, Lieferadresse 0017).
@@ -56,10 +57,12 @@ public class OrderService {
 	private final CurrentUser currentUser;
 	private final SavedAddressRepository addresses;
 	private final DiscountService discounts;
+	private final ShippingService shipping;
 
 	public OrderService(ShopOrderRepository orders, ProductRepository products, CurrentUser currentUser,
-			SavedAddressRepository addresses, DiscountService discounts) {
+			SavedAddressRepository addresses, DiscountService discounts, ShippingService shipping) {
 		this.discounts = discounts;
+		this.shipping = shipping;
 		this.orders = orders;
 		this.products = products;
 		this.currentUser = currentUser;
@@ -115,7 +118,21 @@ public class OrderService {
 		if (code != null) {
 			order.applyDiscount(code.getCode(), code.getPercent(), code.discountFor(order.getTotal()));
 		}
+		order.applyShipping(shipping.costFor(order.getTotal()));
+		checkExpectedTotal(request, order);
 		return toResponse(orders.save(order), customer);
+	}
+
+	/**
+	 * Hat sich seit dem Öffnen des Warenkorbs ein Preis, ein Sale oder der Versand geändert? Dann bestellen
+	 * wir nicht, denn der Kunde hat einen anderen Betrag gesehen (J1). Die Ausnahme rollt alles zurück, auch
+	 * den schon abgezogenen Bestand und den Rabattcode.
+	 */
+	private static void checkExpectedTotal(OrderRequest request, ShopOrder order) {
+		if (request.expectedTotal() != null && request.expectedTotal().compareTo(order.getTotal()) != 0) {
+			throw new ConflictException("Inzwischen hat sich ein Preis geändert. Bitte prüfe die neue Summe und "
+					+ "bestelle noch einmal.");
+		}
 	}
 
 	/**
@@ -166,8 +183,9 @@ public class OrderService {
 	}
 
 	/**
-	 * Status ändern. Admins: jeder erlaubte Übergang. Kunden: nur eigene Bestellung stornieren,
-	 * solange sie noch nicht in Bearbeitung ist. Beim Stornieren kommt der Bestand zurück.
+	 * Status ändern. Admins: jeder erlaubte Übergang. Kunden: nur eigene Bestellung stornieren, solange sie
+	 * noch nicht versendet ist (I1). Stornieren macht alles rückgängig, was die Bestellung ausgelöst hat:
+	 * Bestand zurück, Rabattcode wieder frei. Im Umsatz zählt sie nicht mehr mit (L1).
 	 * Die Bestellung ist dabei gesperrt: Zwei gleichzeitige Stornos würden den Bestand sonst doppelt
 	 * zurücklegen (ADR-0014).
 	 */
@@ -180,9 +198,9 @@ public class OrderService {
 			if (target != OrderStatus.CANCELLED) {
 				throw new ForbiddenException("Du kannst eine Bestellung nur stornieren.");
 			}
-			if (current != OrderStatus.RECEIVED) {
+			if (!current.canChangeTo(OrderStatus.CANCELLED)) {
 				throw new ConflictException("Diese Bestellung kann nicht mehr storniert werden (Status: „"
-						+ current.label() + "“). Bitte wende dich an den Shop.");
+						+ current.label() + "“).");
 			}
 		}
 		if (current == target) {
@@ -235,12 +253,12 @@ public class OrderService {
 			allowed = order.getStatus().next();
 		}
 		else {
-			allowed = order.getStatus() == OrderStatus.RECEIVED ? List.of(OrderStatus.CANCELLED) : List.of();
+			allowed = order.getStatus().canChangeTo(OrderStatus.CANCELLED) ? List.of(OrderStatus.CANCELLED) : List.of();
 		}
 
 		return new OrderResponse(order.getId(), order.getCreatedAt(), order.getUpdatedAt(), order.getStatus(),
 				order.getTotal(), itemCount, new CustomerInfo(customer.getId(), customer.getName(), customer.getEmail()),
 				DeliveryAddressResponse.from(order.getDeliveryAddress()), lines, allowed, order.getSubtotal(),
-				order.getDiscountCode(), order.getDiscountPercent(), order.getDiscountAmount());
+				order.getDiscountCode(), order.getDiscountPercent(), order.getDiscountAmount(), order.getShippingCost());
 	}
 }

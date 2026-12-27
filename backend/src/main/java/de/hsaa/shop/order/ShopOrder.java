@@ -43,6 +43,7 @@ public class ShopOrder {
 	@Column(nullable = false, length = 20)
 	private OrderStatus status;
 
+	/** Was der Kunde bezahlt: Positionen minus Rabatt plus Versand. */
 	@Column(nullable = false, precision = 10, scale = 2)
 	private BigDecimal total;
 
@@ -63,9 +64,13 @@ public class ShopOrder {
 	/** Prozent des Codes, oder null bei einem Code mit festem Betrag. */
 	private Integer discountPercent;
 
-	/** So viel Euro hat der Code gespart; {@link #total} ist schon abzüglich dieses Betrags. */
+	/** So viel Euro hat der Code gespart. */
 	@Column(precision = 10, scale = 2)
 	private BigDecimal discountAmount;
+
+	/** Versandkosten beim Bestellen (J1), kopiert wie die Preise. null bei Bestellungen von vor Sprint 4. */
+	@Column(precision = 6, scale = 2)
+	private BigDecimal shippingCost;
 
 	@OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
 	@OrderBy("id")
@@ -102,9 +107,24 @@ public class ShopOrder {
 		this.total = total.subtract(amount);
 	}
 
-	/** Summe der Positionen vor Rabatt. */
+	/** Versandkosten dazurechnen (J1). Als Letztes aufrufen, weil die Grenze vom Warenwert nach Rabatt abhängt. */
+	public void applyShipping(BigDecimal cost) {
+		this.shippingCost = cost;
+		this.total = total.add(cost);
+	}
+
+	public BigDecimal getShippingCost() {
+		return shippingCost == null ? BigDecimal.ZERO : shippingCost;
+	}
+
+	/** Was der Kunde für die Ware bezahlt hat: nach Rabatt, ohne Versand. */
+	public BigDecimal getGoodsTotal() {
+		return total.subtract(getShippingCost());
+	}
+
+	/** Summe der Positionen vor Rabatt, ohne Versand. */
 	public BigDecimal getSubtotal() {
-		return discountAmount == null ? total : total.add(discountAmount);
+		return discountAmount == null ? getGoodsTotal() : getGoodsTotal().add(discountAmount);
 	}
 
 	public String getDiscountCode() {

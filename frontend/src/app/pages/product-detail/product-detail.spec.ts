@@ -47,6 +47,13 @@ describe('ProductDetailPage – Nährwerte', () => {
       .expectOne((r) => r.url === '/api/products')
       .flush({ items: [], page: 0, size: 50, totalItems: 0, last: true });
     await fixture.whenStable();
+    httpMock
+      .expectOne((r) => r.url === `/api/products/${product.id}/reviews`)
+      .flush({
+        average: null,
+        reviews: { items: [], page: 0, size: 5, totalItems: 0, last: true },
+      });
+    await fixture.whenStable();
   }
 
   beforeEach(async () => {

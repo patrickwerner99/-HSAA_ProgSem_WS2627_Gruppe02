@@ -40,7 +40,13 @@ public final class OrderDtos {
 			Long addressId,
 
 			/** optionaler Rabattcode (G2), Groß-/Kleinschreibung egal */
-			String discountCode) {
+			String discountCode,
+
+			/**
+			 * Die Summe, die der Kunde im Warenkorb gesehen hat (J1). Der Server rechnet trotzdem selbst und
+			 * vergleicht nur: Weicht sie ab, wird nichts bestellt (409). Optional.
+			 */
+			BigDecimal expectedTotal) {
 	}
 
 	/**
@@ -106,7 +112,8 @@ public final class OrderDtos {
 	public record OrderResponse(Long id, Instant createdAt, Instant updatedAt, OrderStatus status, BigDecimal total,
 			int itemCount, CustomerInfo customer, DeliveryAddressResponse deliveryAddress,
 			List<OrderLineResponse> lines, List<OrderStatus> allowedNextStatuses,
-			BigDecimal subtotal, String discountCode, Integer discountPercent, BigDecimal discountAmount) {
+			BigDecimal subtotal, String discountCode, Integer discountPercent, BigDecimal discountAmount,
+			BigDecimal shippingCost) {
 	}
 
 	/** Ein Produkt, das nicht (mehr) in der gewünschten Menge da ist. */

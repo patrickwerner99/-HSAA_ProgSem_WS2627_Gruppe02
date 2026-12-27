@@ -24,7 +24,12 @@ public class CurrentUser {
 		if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
 			return Optional.empty();
 		}
-		return users.findByEmail(AccountService.normalizeEmail(auth.getName()));
+		// Nach der Konto-ID suchen, nicht nach der E-Mail: Ändert jemand seine E-Mail und registriert sich danach
+		// ein anderer mit der alten Adresse, würde eine alte Sitzung sonst in dessen Konto landen (R1).
+		Optional<AppUser> user = auth.getDetails() instanceof Long id
+				? users.findById(id)
+				: users.findByEmail(AccountService.normalizeEmail(auth.getName())); // nur in Tests: user("…")
+		return user.filter(u -> !u.isDeleted());
 	}
 
 	/** Angemeldeter Nutzer oder 401. */

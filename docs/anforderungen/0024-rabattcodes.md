@@ -36,8 +36,8 @@ eingeben und sehen, wie viel ich spare.
 ### Erwartetes Verhalten
 
 * **Gegeben** der Admin gibt Code, Zeitraum und 10 % **oder** 5,00 € ein, **wenn** er „Code anlegen“ klickt, **dann** steht der Code in der Liste (`POST /api/discount-codes` → 201).
-* **Gegeben** 49,80 € im Warenkorb, **wenn** ich `hyrox10` eintippe und „Einlösen“ klicke, **dann** sehe ich Zwischensumme 49,80 €, Rabatt −4,98 € und Summe 44,82 €.
-* **Gegeben** 49,80 € im Warenkorb, **wenn** ich `FUENFEURO` einlöse, **dann** zahle ich 44,80 €. Ist der Betrag größer als der Warenwert, zahle ich 0 €, nie weniger.
+* **Gegeben** 49,80 € im Warenkorb, **wenn** ich `hyrox10` eintippe und „Einlösen“ klicke, **dann** sehe ich Zwischensumme 49,80 €, Rabatt −4,98 € und (seit 0031 mit 4,90 € Versand) Summe 49,72 €.
+* **Gegeben** 49,80 € im Warenkorb, **wenn** ich `FUENFEURO` einlöse, **dann** zahle ich 44,80 € für die Ware. Ist der Betrag größer als der Warenwert, kostet die Ware 0 €, nie weniger. Der Versand (0031) kommt dazu.
 * **Gegeben** ein eingelöster Code, **wenn** ich bestelle, **dann** stehen Code und Rabatt in der Bestellung, auch wenn der Admin den Code später ändert.
 * **Gegeben** ich habe mit einem Code bestellt, **wenn** ich die Bestellung storniere, **dann** kann ich den Code wieder benutzen.
 

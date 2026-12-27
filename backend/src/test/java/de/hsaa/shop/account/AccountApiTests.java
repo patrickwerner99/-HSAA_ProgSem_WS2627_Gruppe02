@@ -176,6 +176,7 @@ class AccountApiTests {
 		assertTrue(users.findByEmail("lena@example.de").isEmpty());
 		assertEquals("Gelöschtes Konto", lena.getName());
 		assertEquals(0, addresses.countByOwnerId(lena.getId()));
+		assertEquals(true, lena.isDeleted());
 		mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
 					.content("{ \"email\": \"lena@example.de\", \"password\": \"geheim1234\" }"))
 			.andExpect(status().isUnauthorized());

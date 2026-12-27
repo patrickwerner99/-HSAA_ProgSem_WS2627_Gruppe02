@@ -148,7 +148,8 @@ class DiscountApiTests {
 			.andExpect(jsonPath("$.subtotal").value(49.8))
 			.andExpect(jsonPath("$.discountCode").value("HYROX10"))
 			.andExpect(jsonPath("$.discountAmount").value(4.98))
-			.andExpect(jsonPath("$.total").value(44.82));
+			.andExpect(jsonPath("$.shippingCost").value(4.9))
+			.andExpect(jsonPath("$.total").value(49.72)); // 44,82 € Ware + 4,90 € Versand
 		assertEquals(1, codes.findByCode("HYROX10").orElseThrow().getTimesUsed());
 	}
 
@@ -234,7 +235,7 @@ class DiscountApiTests {
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.discountAmount").value(5.0))
 			.andExpect(jsonPath("$.discountPercent").doesNotExist())
-			.andExpect(jsonPath("$.total").value(44.8));
+			.andExpect(jsonPath("$.total").value(49.7)); // 44,80 € Ware + 4,90 € Versand
 	}
 
 	@Test

@@ -10,7 +10,10 @@ import { ProductService } from '../../api/product.service';
 import { userMessage } from '../../shared/errors';
 import { CategoriesTab } from './categories-tab';
 import { DiscountCodesTab } from './discount-codes-tab';
+import { ReportTab } from './report-tab';
 import { ReturnsTab } from './returns-tab';
+import { ReviewsTab } from './reviews-tab';
+import { ShippingTab } from './shipping-tab';
 import { OrdersTab } from './orders-tab';
 import { ProductsTab } from './products-tab';
 
@@ -21,11 +24,14 @@ export const ADMIN_TABS = [
   'bestellungen',
   'retouren',
   'rabattcodes',
+  'bewertungen',
+  'versand',
+  'uebersicht',
 ] as const;
 export type AdminTab = (typeof ADMIN_TABS)[number];
 
 /**
- * Pflegeseite /pflege/:reiter mit Produkten, Kategorien und Bestellungen (docs/anforderungen/0003, 0011).
+ * Pflegeseite /pflege/:reiter mit einem Reiter je Aufgabe (docs/anforderungen/0003, 0011).
  * Nur für Admins (adminGuard); die eigentliche Sperre sitzt im Backend (A2).
  */
 @Component({
@@ -39,6 +45,9 @@ export type AdminTab = (typeof ADMIN_TABS)[number];
     OrdersTab,
     DiscountCodesTab,
     ReturnsTab,
+    ReviewsTab,
+    ShippingTab,
+    ReportTab,
   ],
   template: `
     <h1>Pflege</h1>
@@ -80,6 +89,21 @@ export type AdminTab = (typeof ADMIN_TABS)[number];
         <mat-tab label="Rabattcodes">
           <ng-template matTabContent>
             <app-discount-codes-tab />
+          </ng-template>
+        </mat-tab>
+        <mat-tab label="Bewertungen">
+          <ng-template matTabContent>
+            <app-reviews-tab />
+          </ng-template>
+        </mat-tab>
+        <mat-tab label="Versand">
+          <ng-template matTabContent>
+            <app-shipping-tab />
+          </ng-template>
+        </mat-tab>
+        <mat-tab label="Übersicht">
+          <ng-template matTabContent>
+            <app-report-tab />
           </ng-template>
         </mat-tab>
       </mat-tab-group>

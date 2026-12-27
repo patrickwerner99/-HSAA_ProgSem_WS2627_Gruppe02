@@ -65,7 +65,12 @@
       <tbody>
         @for (line of order.lines; track line.productId) {
           <tr>
-            <td>{{ line.productName }}</td>
+            <td>
+              {{ line.productName }}
+              @if (!isAdmin() && order.status === 'DELIVERED') {
+                <a class="review-link" [routerLink]="['/produkte', line.productId]">Bewerten</a>
+              }
+            </td>
             <td class="num">{{ line.unitPrice | currency }}</td>
             <td class="num">{{ line.quantity }}</td>
             <td class="num">{{ line.lineTotal | currency }}</td>
@@ -73,12 +78,12 @@
         }
       </tbody>
       <tfoot>
+        <tr class="sub">
+          <th scope="row" colspan="3">Zwischensumme</th>
+          <td class="num">{{ order.subtotal | currency }}</td>
+        </tr>
         @if (order.discountAmount) {
-          <tr>
-            <th scope="row" colspan="3">Zwischensumme</th>
-            <td class="num">{{ order.subtotal | currency }}</td>
-          </tr>
-          <tr>
+          <tr class="sub">
             <th scope="row" colspan="3">
               Rabattcode {{ order.discountCode }}
               @if (order.discountPercent !== null) {
@@ -88,6 +93,12 @@
             <td class="num">−{{ order.discountAmount | currency }}</td>
           </tr>
         }
+        <tr class="sub">
+          <th scope="row" colspan="3">Versand</th>
+          <td class="num">
+            {{ order.shippingCost > 0 ? (order.shippingCost | currency) : 'kostenlos' }}
+          </td>
+        </tr>
         <tr>
           <th scope="row" colspan="3">Gesamt</th>
           <td class="num total">{{ order.total | currency }}</td>
@@ -95,6 +106,29 @@
       </tfoot>
     </table>
   </div>
+
+  @if (!isAdmin()) {
+    <section class="actions">
+      <button mat-flat-button type="button" [disabled]="reordering()" (click)="reorder()">
+        Nochmal bestellen
+      </button>
+      @if (reorderResult(); as result) {
+        <div class="reorder" role="status">
+          @if (result.added > 0) {
+            <p>
+              {{ result.added }} Artikel in den Warenkorb gelegt, zu den heutigen Preisen.
+              <a routerLink="/warenkorb">Zum Warenkorb</a>
+            </p>
+          } @else {
+            <p>Davon ist gerade nichts verfügbar.</p>
+          }
+          @for (problem of result.problems; track problem) {
+            <p class="problem">{{ problem }}</p>
+          }
+        </div>
+      }
+    </section>
+  }
 
   @if (isAdmin()) {
     <section class="actions">
@@ -118,14 +152,16 @@
           }
         </div>
         @if (order.allowedNextStatuses.includes('CANCELLED')) {
-          <p class="hint">Beim Stornieren kommt der Bestand automatisch zurück.</p>
+          <p class="hint">
+            Beim Stornieren kommt der Bestand automatisch zurück, ein Rabattcode wird wieder frei.
+          </p>
         }
       }
     </section>
   } @else if (canCancel()) {
     <section class="actions">
       <p class="hint">
-        Solange wir deine Bestellung noch nicht bearbeiten, kannst du sie stornieren.
+        Solange wir deine Bestellung noch nicht verschickt haben, kannst du sie stornieren.
       </p>
       <button
         mat-stroked-button

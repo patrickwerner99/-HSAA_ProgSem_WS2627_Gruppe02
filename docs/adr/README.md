@@ -17,3 +17,5 @@
 | 0013 | Konto löschen durch Anonymisieren | angenommen | 2026-12-27 | [0013-konto-loeschen-durch-anonymisieren.md](0013-konto-loeschen-durch-anonymisieren.md) |
 | 0014 | Bestellung bei Retoure und Statuswechsel sperren | angenommen | 2026-12-27 | [0014-bestellung-bei-retoure-und-status-sperren.md](0014-bestellung-bei-retoure-und-status-sperren.md) |
 | 0015 | Limits und Zwischenspeicher für Open Food Facts | angenommen | 2026-12-27 | [0015-limits-und-cache-der-externen-api.md](0015-limits-und-cache-der-externen-api.md) |
+| 0016 | Bewertungen sind sofort sichtbar, der Admin prüft danach | angenommen | 2026-12-27 | [0016-bewertungen-sofort-sichtbar.md](0016-bewertungen-sofort-sichtbar.md) |
+| 0017 | Eigenes Feature: Merkliste mit Preisvergleich | angenommen | 2026-12-27 | [0017-merkliste-als-eigenes-feature.md](0017-merkliste-als-eigenes-feature.md) |

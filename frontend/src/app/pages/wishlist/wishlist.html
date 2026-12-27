@@ -1,0 +1,49 @@
+<h1>Merkliste</h1>
+
+@if (loadError(); as message) {
+  <div class="state-message error" role="alert">
+    <p>Die Merkliste konnte nicht geladen werden.</p>
+    <p class="hint">{{ message }}</p>
+    <button mat-flat-button type="button" (click)="load()">Erneut versuchen</button>
+  </div>
+} @else if (loading()) {
+  <div class="state-message" aria-live="polite"><mat-spinner diameter="36" /></div>
+} @else if (entries().length === 0) {
+  <div class="state-message">
+    <p>Du hast noch nichts gemerkt. Klicke bei einem Produkt auf „Merken“.</p>
+    <a mat-flat-button routerLink="/">Zum Sortiment</a>
+  </div>
+} @else {
+  <ul>
+    @for (entry of entries(); track entry.product.id) {
+      @let product = entry.product;
+      @let stock = stockView(product.stockStatus, product.stock);
+      <li>
+        <img [src]="product.imageUrl || placeholder" alt="" appFallbackImage loading="lazy" />
+        <div class="what">
+          <a class="name" [routerLink]="['/produkte', product.id]">{{ displayName(product) }}</a>
+          <span class="price">{{ product.price | currency }}</span>
+          @if (entry.cheaperBy > 0) {
+            <span class="cheaper">
+              {{ entry.cheaperBy | currency }} günstiger als beim Merken ({{
+                entry.priceWhenAdded | currency
+              }})
+            </span>
+          }
+          <span class="stock {{ stock.cssClass }}">{{ stock.label }}</span>
+        </div>
+        <div class="buttons">
+          <button
+            mat-flat-button
+            type="button"
+            [disabled]="!canAdd(entry)"
+            (click)="addToCart(entry)"
+          >
+            In den Warenkorb
+          </button>
+          <button mat-button type="button" (click)="remove(entry)">Entfernen</button>
+        </div>
+      </li>
+    }
+  </ul>
+}

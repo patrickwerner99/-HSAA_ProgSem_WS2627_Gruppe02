@@ -1,5 +1,7 @@
 package de.hsaa.shop.returns;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +29,10 @@ public interface ProductReturnRepository extends JpaRepository<ProductReturn, Lo
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select r from ProductReturn r where r.id = :id")
 	Optional<ProductReturn> findByIdForUpdate(@Param("id") Long id);
+
+	/** Was von den Bestellungen dieses Zeitraums erstattet wurde (L1). null, wenn nichts. */
+	@Query("select sum(r.refundAmount) from ProductReturn r where r.order.createdAt >= :fromTime and r.order.createdAt < :toTime")
+	BigDecimal refundedBetween(@Param("fromTime") Instant from, @Param("toTime") Instant to);
 
 	/** Hat dieser Kunde noch offene Retouren? (Konto löschen, 0028) */
 	boolean existsByCustomerIdAndStatusIn(Long customerId, Collection<ReturnStatus> statuses);
